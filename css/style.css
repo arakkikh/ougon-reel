@@ -75,3 +75,5 @@ button:active { transform:translateY(2px); } button.dim { opacity:.45; }
 .list .grid button { white-space:nowrap; letter-spacing:-.6px; }
 /* 昇格の比較は、低い画面でも収まるように詰める */
 #card.wide { padding:9px 12px; } .wide .title { margin-bottom:5px; } .pick { padding:6px 10px; } .pick .rows div { padding:1px 0; } #card .pick p { margin-top:3px; line-height:1.35; } #card .pick .big { min-height:40px; margin-top:5px; }
+/* 素質ランク。一覧では絵の右上に出す */
+#card .rank { font-weight:400; } .grid button { position:relative; } .grid .rank { position:absolute; right:7px; top:4px; font-size:17px; line-height:1; text-shadow:1px 1px 0 #1d1020; }

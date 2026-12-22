@@ -6,7 +6,9 @@ var G = globalThis.G || (globalThis.G = {});
   const STATS = [['hp', '体力'], ['atk', '攻撃'], ['rate', '速さ'], ['def', '守り']];
   // 強化前 → 強化後 の表
   const compare = (a, b) => '<div class="rows cmp">' + STATS.map(([k, n]) => '<div><span>' + n + '</span><b>' + a[k] + ' → <i class="' + (b[k] > a[k] ? 'up' : b[k] < a[k] ? 'down' : '') + '">' + b[k] + '</i></b></div>').join('') + '</div>';
-  const unitButton = (u, tag, i) => '<button data-a="' + i + '">' + A.html(u.id, 32) + U(u).name + '<small>Lv' + u.lv + ' ' + stars(U(u)) + '</small><small class="tag">' + tag + '</small></button>';
+  // 素質ランク(S〜D)。色は戦場の表示と同じ
+  const rank = u => '<b class="rank" style="color:' + G.FieldView.RANK[R.rank(u)] + '">' + R.rank(u) + '</b>';
+  const unitButton = (u, tag, i) => '<button data-a="' + i + '">' + rank(u) + A.html(u.id, 32) + U(u).name + '<small>Lv' + u.lv + ' ' + stars(U(u)) + '</small><small class="tag">' + tag + '</small></button>';
 
   const M = G.Menus = {
     sheet(u) {
@@ -33,8 +35,8 @@ var G = globalThis.G || (globalThis.G = {});
     confirmAbsorb(u, f) {
       const n = R.absorbGain(G.run, u, f), next = Object.assign({}, u, { lv: u.lv + n }), will = !R.canPromote(u) && R.canPromote(next);
       if (n <= 0) { G.UI.say('これ以上Lvは上がりません'); return; }
-      G.UI.modal('<div class="head">' + A.html(u.id, 64) + '<div><h2>' + U(u).name + ' Lv' + u.lv + ' → Lv' + next.lv + '</h2><small>' + (will ? '<span class="up">昇格できるようになります</span>' : '強化後の数値') + '</small></div></div>' + compare(R.stats(u, G.run), R.stats(next, G.run)) +
-        '<p style="margin-top:8px" class="down">' + U(f).name + ' Lv' + f.lv + (f.pos !== null ? '(出撃中)' : '') + 'は消えます。</p><button class="big main" data-a="ok">吸収する</button><button class="big" data-a="back">選び直す</button><button class="big" data-a="x">やめる</button>', {
+      G.UI.modal('<div class="head">' + A.html(u.id, 64) + '<div><h2>' + U(u).name + ' Lv' + u.lv + ' → Lv' + next.lv + '</h2><small>素質' + rank(u) + ' / ' + (will ? '<span class="up">昇格できるようになります</span>' : '強化後の数値') + '</small></div></div>' + compare(R.stats(u, G.run), R.stats(next, G.run)) +
+        '<p style="margin-top:8px" class="down">' + U(f).name + ' Lv' + f.lv + ' 素質' + rank(f) + (f.pos !== null ? '(出撃中)' : '') + 'は消えます。</p><button class="big main" data-a="ok">吸収する</button><button class="big" data-a="back">選び直す</button><button class="big" data-a="x">やめる</button>', {
           back: () => M.absorb(u), x: G.UI.close,
           ok: () => { R.absorb(G.run, u.uid, f.uid); G.Audio.play('line', 1); G.FieldView.welcome(u); G.UI.refresh(); if (R.canPromote(u)) M.promote(u); else { G.UI.close(); G.UI.note(A.html(u.id, 28) + '<b>' + U(u).name + '</b><span class="st">Lv' + u.lv + 'になった</span>'); } }
         });
