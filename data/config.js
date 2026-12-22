@@ -15,9 +15,15 @@ DATA.config = {
   wipeRewardRate: 0.5,   // 全滅したときの報酬の割合
   rollMin: 0.85,         // 召喚時の能力のばらつき(下限)
   rollMax: 1.20,         // 召喚時の能力のばらつき(上限)
-  levelGrowth: 0.30,     // Lvが1上がるごとの能力の伸び
-  enemyHpGrowth: 0.14,   // ウェーブごとの敵の体力の伸び
-  enemyAtkGrowth: 0.10,  // ウェーブごとの敵の攻撃の伸び
+  levelGrowth: 0.18,     // Lvが1上がるごとの能力の伸び
+  maxLevel: 100,         // レベルの上限
+  sameLineBonus: 2,      // 同じ系統を吸収したときのレベルの倍率
+  shopSlots: 3,          // ショップに並ぶ道具の数
+  corePrice: 360,        // ショップのコアの値段
+  rerollPrice: 40,       // ショップを並べ替える料金(使うたび同じだけ上がる)
+  trialGold: 9999,       // お試しモードの所持金
+  enemyHpGrowth: 0.40,   // ウェーブごとの敵の体力の伸び(かけ算で増える)
+  enemyAtkGrowth: 0.26,  // ウェーブごとの敵の攻撃の伸び(かけ算で増える)
   rageStart: 40,         // 長引いた戦闘で敵が強くなり始める秒数
   // 絵柄の出やすさ(大きいほど出る)
   symbolWeight: { senshi: 14, yumi: 14, yari: 14, mahou: 14, kihei: 14, kettou: 14, wild: 8 } // wild=ジョーカー

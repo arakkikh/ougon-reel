@@ -9,8 +9,8 @@ DATA.waves = [
   { type: 'normal', gold: 330, groups: [['orc', 3, 0, 1.5], ['goblin', 5, 2, 1]] },
   { type: 'strong', gold: 450, groups: [['boar', 1, 0, 1], ['goblin', 4, 3, 1.5]] },
   { type: 'normal', gold: 340, groups: [['wolf', 11, 0, 0.4], ['slinger', 4, 1, 1]] },
-  { type: 'normal', gold: 350, groups: [['orc', 4, 0, 1], ['thief', 3, 3, 1], ['slinger', 3, 3, 1]] },
+  { type: 'normal', gold: 350, groups: [['orc', 4, 0, 1], ['thief', 2, 3, 1], ['slinger', 3, 3, 1]] },
   { type: 'normal', gold: 360, groups: [['goblin', 8, 0, 0.6], ['shaman', 2, 2, 2], ['slinger', 3, 3, 1]] },
-  { type: 'normal', gold: 370, groups: [['orc', 4, 0, 0.8], ['wolf', 9, 2, 0.4], ['thief', 3, 4, 1]] },
+  { type: 'normal', gold: 370, groups: [['orc', 4, 0, 0.8], ['wolf', 9, 2, 0.4], ['thief', 2, 4, 1]] },
   { type: 'boss',   gold: 600, groups: [['treant', 1, 0, 1], ['goblin', 3, 2, 2], ['slinger', 2, 6, 2]] }
 ];

@@ -26,24 +26,33 @@ G.LINES = [
 ];
 
 G.Run = {
-  create(seed) {
+  // trial=お試しモード(所持金たっぷり)
+  create(seed, trial) {
     seed = seed >>> 0;
     const run = {
-      v: 2, seed, wave: 1, gold: DATA.config.startGold, lives: DATA.config.startLives,
+      v: 3, seed, wave: 1, trial: !!trial, gold: trial ? DATA.config.trialGold : DATA.config.startGold, lives: DATA.config.startLives,
       spins: 0, totalSpins: 0, everHit: false, miss: 0, nudgeLeft: DATA.config.nudgePerWave,
-      units: [], nextUid: 1, wildChoices: 0, grid: null, hits: [],
-      spinState: (seed ^ 0x51ED270B) >>> 0, unitState: (seed ^ 0x2C1B3C6D) >>> 0,
+      units: [], nextUid: 1, cores: [], corePick: null, shop: null, next: {}, grid: null, hits: [],
+      spinState: (seed ^ 0x51ED270B) >>> 0, unitState: (seed ^ 0x2C1B3C6D) >>> 0, shopState: (seed ^ 0x1F123BB5) >>> 0,
       over: null
     };
     // 最初に見せる飾りの盤面(何も揃っていないもの)
     const r = G.rng(seed ^ 0x77777777);
-    do { run.grid = G.Run.randomGrid(r); } while (G.Run.evaluate(run.grid).length);
+    do { run.grid = G.Run.randomGrid(r, run); } while (G.Run.evaluate(run.grid).length);
     run.fresh = true;
+    G.Run.stockShop(run);
     return run;
   },
 
-  randomSymbol(r) {
-    const w = DATA.config.symbolWeight;
+  // 持っているコアの効果を合計する
+  core(run, key) { return ((run && run.cores) || []).reduce((n, id) => n + (DATA.cores[id].fx[key] || 0), 0); },
+  weights(run) {
+    const w = Object.assign({}, DATA.config.symbolWeight);
+    for (const id of run.cores) { const a = DATA.cores[id].fx.weight; for (const k in a) w[k] += a[k]; }
+    return w;
+  },
+
+  randomSymbol(r, w) {
     let total = 0;
     for (const k in w) total += w[k];
     let x = r.next() * total;
@@ -52,8 +61,9 @@ G.Run = {
   },
 
   // 1リール5個ぶん。[上に隠れた1個, 見える3個, 下に隠れた1個]
-  randomGrid(r) {
-    return [0, 1, 2].map(() => [0, 1, 2, 3, 4].map(() => G.Run.randomSymbol(r)));
+  randomGrid(r, run) {
+    const w = G.Run.weights(run);
+    return [0, 1, 2].map(() => [0, 1, 2, 3, 4].map(() => G.Run.randomSymbol(r, w)));
   },
 
   evaluate(grid) {
@@ -70,12 +80,11 @@ G.Run = {
     return out;
   },
 
-  spinCost(run) { return DATA.config.spinCost + DATA.config.spinCostStep * run.spins; },
+  spinCost(run) { return DATA.config.spinCost + DATA.config.spinCostStep * run.spins - G.Run.core(run, 'spinOff'); },
   field(run) { return run.units.filter(u => u.pos !== null); },
   bench(run) { return run.units.filter(u => u.pos === null); },
 
   spinBlock(run) {
-    if (run.wildChoices) return '先に仲間を選んでください';
     if (G.Run.bench(run).length > DATA.config.maxBench) return '控えがいっぱいです。売却してください';
     if (run.gold < G.Run.spinCost(run)) return 'お金が足りません';
     return null;
@@ -84,7 +93,7 @@ G.Run = {
   // 次のスピンが必ず揃う状態か
   guaranteed(run) {
     const c = DATA.config;
-    return run.miss >= c.pityMiss || (!run.everHit && run.totalSpins >= c.openingGuarantee - 1);
+    return !!run.next.sure || run.miss >= c.pityMiss || (!run.everHit && run.totalSpins >= c.openingGuarantee - 1);
   },
 
   spin(run) {
@@ -92,10 +101,12 @@ G.Run = {
     run.gold -= G.Run.spinCost(run);
     const forced = G.Run.guaranteed(run);
     const r = G.rng(run.spinState);
-    const grid = G.Run.randomGrid(r);
+    const grid = G.Run.randomGrid(r, run);
+    if (run.next.joker) grid[1][2] = 'wild';
+    delete run.next.joker; delete run.next.sure;
     if (forced && !G.Run.evaluate(grid).length) {
       // 必ず揃う回は、選んだラインを同じ絵柄に入れ替える
-      const sym = r.pick(Object.keys(DATA.units));
+      const sym = r.pick(G.Run.firsts());
       for (const [c, row] of r.pick(G.LINES)) grid[c][row + 1] = sym;
     }
     run.spinState = r.s;
@@ -116,7 +127,7 @@ G.Run = {
 
   // ナッジで新しく揃う動かし方の一覧
   nudgeOptions(run) {
-    if (!run.nudgeLeft || run.fresh || run.wildChoices) return [];
+    if (!run.nudgeLeft || run.fresh) return [];
     const out = [];
     for (let reel = 0; reel < 3; reel++) for (const dir of [-1, 1]) {
       const grid = G.Run.shifted(run.grid, reel, dir);
@@ -137,26 +148,16 @@ G.Run = {
     return { grid: o.grid, hits: o.hits, summoned: G.Run.award(run, o.hits) };
   },
 
-  award(run, hits) {
-    const got = [];
-    for (const h of hits) {
-      if (h.sym === 'wild') run.wildChoices++;
-      else got.push(G.Run.summon(run, h.sym));
-    }
-    return got;
-  },
-
-  chooseWild(run, id) {
-    if (!run.wildChoices || !DATA.units[id]) return null;
-    run.wildChoices--;
-    return G.Run.summon(run, id);
-  },
+  // スロットで来る1星の6種
+  firsts() { return Object.keys(DATA.config.symbolWeight).filter(k => k !== 'wild'); },
+  // 揃ったラインの分だけ召喚。ジョーカー3つは道化師
+  award(run, hits) { return hits.map(h => G.Run.summon(run, h.sym === 'wild' ? 'doukeshi' : h.sym)); },
 
   summon(run, id) {
     const c = DATA.config, r = G.rng(run.unitState);
     const roll = () => Math.round((c.rollMin + r.next() * (c.rollMax - c.rollMin)) * 100) / 100;
     const u = { uid: run.nextUid++, id, lv: 1, roll: { hp: roll(), atk: roll(), rate: roll() },
-      trait: r.pick(Object.keys(DATA.traits)), pos: null };
+      trait: r.pick(Object.keys(DATA.traits)), add: {}, pos: null };
     run.unitState = r.s;
     run.units.push(u);
     if (G.Run.field(run).length < c.maxField) u.pos = G.Run.freeCell(run, DATA.units[id].row);
@@ -192,16 +193,86 @@ G.Run = {
     return null;
   },
 
-  stats(u) {
-    const d = DATA.units[u.id], fx = DATA.traits[u.trait].fx, c = DATA.config;
+  // run を渡すとコアの効果も含める
+  stats(u, run) {
+    const d = DATA.units[u.id], fx = DATA.traits[u.trait].fx, c = DATA.config, a = u.add || {}, core = k => G.Run.core(run, k);
     const g = (1 + c.levelGrowth * (u.lv - 1)) * DATA.grades[d.grade].mul;
     return {
-      hp: Math.round(d.hp * u.roll.hp * g * (1 + (fx.hpPct || 0))),
-      atk: Math.round(d.atk * u.roll.atk * g * (1 + (fx.atkPct || 0)) * 10) / 10,
-      rate: Math.round(d.rate * u.roll.rate * (1 + (fx.ratePct || 0)) * 100) / 100,
-      def: d.def + (fx.defAdd || 0)
+      hp: Math.round(d.hp * u.roll.hp * g * (1 + (fx.hpPct || 0) + (a.hp || 0) + core('hp'))),
+      atk: Math.round(d.atk * u.roll.atk * g * (1 + (fx.atkPct || 0) + (a.atk || 0) + core('atk')) * 10) / 10,
+      rate: Math.round(d.rate * u.roll.rate * (1 + (fx.ratePct || 0) + (a.rate || 0)) * 100) / 100,
+      def: d.def + (fx.defAdd || 0) + (a.def || 0)
     };
   },
+
+  // ---- 吸収と昇格 ----
+  // food を吸収したときに上がるレベル。同じ系統なら2倍
+  absorbGain(run, u, food) {
+    const same = DATA.units[u.id].line === DATA.units[food.id].line;
+    return Math.min(DATA.config.maxLevel - u.lv, food.lv * (same ? DATA.config.sameLineBonus : 1) + G.Run.core(run, 'absorb'));
+  },
+  absorb(run, uid, foodUid) {
+    const u = run.units.find(x => x.uid === uid), food = run.units.find(x => x.uid === foodUid);
+    if (!u || !food || u === food) return null;
+    const gain = G.Run.absorbGain(run, u, food); if (gain <= 0) return null;
+    u.lv += gain; run.units = run.units.filter(x => x !== food);
+    return gain;
+  },
+  promoteLevel(u) { const d = DATA.units[u.id]; return d.next.length ? DATA.promote[DATA.lines[d.line].levels || 'normal'][d.tier - 1] : null; },
+  canPromote(u) { const n = G.Run.promoteLevel(u); return n !== null && u.lv >= n; },
+  promote(run, uid, id) {
+    const u = run.units.find(x => x.uid === uid);
+    if (!u || !G.Run.canPromote(u) || !DATA.units[u.id].next.includes(id)) return false;
+    u.id = id; return true;
+  },
+
+  // ---- ショップとコア ----
+  stockShop(run) {
+    const c = DATA.config, r = G.rng(run.shopState), pool = Object.keys(DATA.items), items = [];
+    while (items.length < c.shopSlots) items.push({ id: pool.splice(r.int(pool.length), 1)[0], sold: false });
+    const cores = Object.keys(DATA.cores).filter(id => !run.cores.includes(id));
+    run.shop = { items, core: cores.length ? { id: r.pick(cores), sold: false } : null, rerolls: 0 };
+    run.shopState = r.s;
+  },
+  rerollCost(run) { return DATA.config.rerollPrice * (run.shop.rerolls + 1); },
+  rerollShop(run) {
+    const cost = G.Run.rerollCost(run), n = run.shop.rerolls; if (run.gold < cost) return 'お金が足りません';
+    run.gold -= cost; G.Run.stockShop(run); run.shop.rerolls = n + 1; return null;
+  },
+  addCore(run, id) { run.cores.push(id); run.nudgeLeft += DATA.cores[id].fx.nudge || 0; },
+  buyCore(run) {
+    const s = run.shop.core; if (!s || s.sold) return '売り切れです'; if (run.gold < DATA.config.corePrice) return 'お金が足りません';
+    run.gold -= DATA.config.corePrice; s.sold = true; G.Run.addCore(run, s.id); return null;
+  },
+  // 買えない理由。買えるなら null
+  itemBlock(run, i) {
+    const s = run.shop.items[i], d = DATA.items[s.id]; if (s.sold) return '売り切れです'; if (run.gold < d.price) return 'お金が足りません';
+    if (d.on === 'unit' && !run.units.length) return '使う仲間がいません';
+    if (s.id === 'hammer' && run.lives >= DATA.config.startLives) return 'ライフは満タンです';
+    if (s.id === 'whistle' && G.Run.bench(run).length >= DATA.config.maxBench) return '控えがいっぱいです';
+    return null;
+  },
+  buyItem(run, i, uid) {
+    const m = G.Run.itemBlock(run, i); if (m) return m;
+    const s = run.shop.items[i], d = DATA.items[s.id], r = G.rng(run.shopState), u = d.on === 'unit' ? run.units.find(x => x.uid === uid) : null, c = DATA.config;
+    if (d.on === 'unit' && !u) return '使う仲間を選んでください';
+    if (d.level && u.lv >= c.maxLevel) return 'これ以上Lvは上がりません';
+    run.gold -= d.price; s.sold = true;
+    for (const k in d.add) u.add[k] = Math.round(((u.add[k] || 0) + d.add[k]) * 100) / 100;
+    if (d.level) u.lv = Math.min(c.maxLevel, u.lv + d.level);
+    if (d.trait) u.trait = r.pick(Object.keys(DATA.traits).filter(k => k !== u.trait));
+    if (d.reroll) for (const k in u.roll) u.roll[k] = Math.max(u.roll[k], Math.round((c.rollMin + r.next() * (c.rollMax - c.rollMin)) * 100) / 100);
+    if (s.id === 'gear') run.nudgeLeft++;
+    if (s.id === 'coin') run.next.sure = true;
+    if (s.id === 'card') run.next.joker = true;
+    if (s.id === 'whistle') G.Run.summon(run, r.pick(G.Run.firsts()));
+    if (s.id === 'hammer') run.lives = Math.min(c.startLives, run.lives + 1);
+    if (s.id === 'barrel') run.next.barrel = true;
+    if (s.id === 'banner') run.next.banner = true;
+    run.shopState = r.s;
+    return null;
+  },
+  takeCore(run, id) { if (!run.corePick || !run.corePick.includes(id)) return false; run.corePick = null; G.Run.addCore(run, id); return true; },
 
   // 能力のばらつきを「素質」S〜D で表す(星は昇格の段階に使う)
   rank(u) {
@@ -211,7 +282,6 @@ G.Run = {
   },
 
   battleBlock(run) {
-    if (run.wildChoices) return '先に仲間を選んでください';
     if (!run.units.length) return 'まずスロットを回して仲間を呼びましょう';
     if (!G.Run.field(run).length) return '仲間を戦場に出してください';
     if (G.Run.bench(run).length > DATA.config.maxBench) return '控えがいっぱいです。売却してください';
@@ -219,7 +289,7 @@ G.Run = {
   },
 
   startBattle(run) {
-    return G.Battle.create(G.Run.field(run), run.wave, (run.seed + run.wave * 7919) >>> 0);
+    return G.Battle.create(G.Run.field(run), run.wave, (run.seed + run.wave * 7919) >>> 0, run);
   },
 
   // 戦闘結果を反映して次のウェーブへ。b は終わった戦闘
@@ -232,8 +302,18 @@ G.Run = {
     if (run.wave >= c.lastWave) { run.over = res.over = 'clear'; return res; }
     res.gold = Math.round(w.gold * (res.win ? 1 : c.wipeRewardRate));
     if (res.win) for (const u of G.Run.field(run)) res.bonus += DATA.traits[u.trait].fx.gold || 0;
+    if (res.win) for (const u of G.Run.field(run)) res.bonus += (DATA.units[u.id].skill.fx || {}).gold || 0;
+    if (res.win) res.bonus += Math.min(60, Math.floor(run.gold * G.Run.core(run, 'interest')));
     run.gold += res.gold + res.bonus;
-    run.wave++; run.spins = 0; run.nudgeLeft = c.nudgePerWave;
+    delete run.next.barrel; delete run.next.banner;
+    if (res.win && w.type !== 'normal') {
+      // 強敵とボスに勝つと、コアを3つから1つ選べる
+      const r = G.rng(run.shopState), pool = Object.keys(DATA.cores).filter(id => !run.cores.includes(id)), pick = [];
+      while (pool.length && pick.length < 3) pick.push(pool.splice(r.int(pool.length), 1)[0]);
+      run.shopState = r.s; run.corePick = pick.length ? pick : null;
+    }
+    G.Run.stockShop(run);
+    run.wave++; run.spins = 0; run.nudgeLeft = c.nudgePerWave + G.Run.core(run, 'nudge');
     run.fresh = true; run.hits = [];
     return res;
   }

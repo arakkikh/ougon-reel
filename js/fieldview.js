@@ -24,10 +24,12 @@ G.FieldView = {
   },
   // 戦場の座標 → 画面の座標。X は進んだ距離、Y は列の位置から決まる。padL はカメラ部分をよける幅
   view() {
-    const F = G.FieldView, h = F.battle ? F.h - F.padB : F.h - F.BENCH - F.padB, w = F.w - F.padL, s = Math.min(h / 59, w / (F.battle ? 132 : 66));
-    return { s, h, X: y => F.padL + (139 - y) * s, Y: x => h / 2 + (x - 27) * s, d: G.Art.dot(s * 9.8 / 32, G.dpr) };
+    const F = G.FieldView, h = F.battle ? F.h - F.padB : F.h - F.BENCH - F.padB, w = F.w - F.padL, span = 139 - G.Battle.EDGE;
+    // 戦闘中は、敵の出る場所(EDGE)がちょうど画面の右端になるよう横に広げる
+    const s = Math.min(h / 59, w / (F.battle ? span : 66)), sx = F.battle ? w / span : s;
+    return { s, h, X: y => F.padL + (139 - y) * sx, Y: x => h / 2 + (x - 27) * s, d: G.Art.dot(s * 9.8 / 32, G.dpr) };
   },
-  benchPos(i, n) { const F = G.FieldView, a = F.padL + 42, step = Math.min(58, (F.w - F.padR - a - 6) / Math.max(6, n)); return [a + step * (i + 0.5), F.h - F.padB - F.BENCH / 2, step]; },
+  benchPos(i, n) { const F = G.FieldView, a = F.padL + 42, step = Math.min(50, (F.w - F.padR - a - 88) / Math.max(6, n)); return [a + step * (i + 0.5), F.h - F.padB - F.BENCH / 2, step]; },
   shownBench() { return G.Run.bench(G.run).filter(u => !G.FieldView.hidden.has(u.uid)); },
   // 仲間の絵の中央
   place(u) {
@@ -58,8 +60,10 @@ G.FieldView = {
         A.play(magic || big ? 'fire' : far.includes(e.kind) ? 'arrow' : 'melee');
         if (big) F.shake = Math.max(F.shake, e.side === 'u' ? 0.5 : 0.22);
       } else if (e.k === 'heal') { F.fx.push({ k: 'num', x: e.x - 6, y: e.y, n: '+' + e.n, t: 0, life: 0.7, col: '#7fe884' }); A.play('heal'); }
-      else if (e.k === 'area') F.fx.push({ k: 'ring', x: e.x, y: e.y, r: e.r, t: 0, life: 0.3, col: e.side === 'u' ? '#ffb84d' : '#ff5a68' });
-      else if (e.k === 'shield') F.fx.push({ k: 'ring', x: e.x, y: e.y, r: 9, t: 0, life: 0.4, col: '#7fc4ff' });
+      else if (e.k === 'area') F.fx.push({ k: 'ring', x: e.x, y: e.y, r: e.r, t: 0, life: 0.3, col: e.side !== 'u' ? '#ff5a68' : e.magic ? '#d79bff' : '#ffb84d' });
+      else if (e.k === 'song') { F.fx.push({ k: 'ring', x: e.x, y: e.y, r: 46, t: 0, life: 0.7, col: '#e86ad0' }, { k: 'ring', x: e.x, y: e.y, r: 28, t: 0, life: 0.7, col: '#ffe27a' }); A.play('bell'); }
+      else if (e.k === 'cast') F.lunge[e.from] = { t: 0.2, dy: 0 };
+      else if (e.k === 'shield') F.fx.push({ k: 'ring', x: e.x, y: e.y, r: e.all ? 26 : 9, t: 0, life: 0.4, col: '#7fc4ff' });
       else if (e.k === 'thrust') F.fx.push({ k: 'thrust', x: e.x, y: e.y, tx: e.tx, ty: e.ty, t: 0, life: 0.2 });
       else if (e.k === 'revive' || e.k === 'call') F.fx.push({ k: 'ring', x: e.x, y: e.y, r: 20, t: 0, life: 0.5, col: e.k === 'call' ? '#93c04e' : '#ffd84a' });
       else if (e.k === 'die') { A.play('die'); for (let i = 0; i < 8; i++) { const a = i * 0.785; F.fx.push({ k: 'puff', x: e.x, y: e.y, vx: Math.cos(a) * 15, vy: Math.sin(a) * 15, t: 0, life: 0.4, col: i % 2 ? '#f6efdf' : '#a99bb8' }); } }
@@ -129,16 +133,25 @@ G.FieldView = {
     c.fillStyle = over === null ? '#6b4030' : '#3a2433'; c.fillRect(-10, v.h, F.w + 20, F.h - v.h + 10); c.fillStyle = '#f2b632'; c.fillRect(-10, v.h, F.w + 20, 2);
     F.text(c, '控え', F.padL + 22, F.h - F.padB - F.BENCH / 2 + 1, 13, '#d9c3ae');
     const b = F.shownBench();
-    for (let i = 0; i < Math.max(6, b.length); i++) { const q = F.benchPos(i, b.length), w = Math.min(46, q[2] - 6); c.fillStyle = i >= DATA.config.maxBench ? '#8d2140' : '#271826'; c.fillRect(Math.round(q[0] - w / 2), v.h + 6, w, F.BENCH - 10); }
+    for (let i = 0; i < Math.max(6, b.length); i++) { const q = F.benchPos(i, b.length), w = Math.min(44, q[2] - 4); c.fillStyle = i >= DATA.config.maxBench ? '#8d2140' : '#271826'; c.fillRect(Math.round(q[0] - w / 2), v.h + 6, w, F.BENCH - 10); }
     for (const u of G.run.units.slice().sort((p, q) => (p.pos === null ? 9 : p.pos % 4) - (q.pos === null ? 9 : q.pos % 4))) if (!F.hidden.has(u.uid) && !(d && d.u === u)) { const p = F.place(u); if (u.pos !== null) F.drawUnit(c, u, p[0], p[1] + 4.8 * s, v.d); else F.drawUnit(c, u, p[0], v.h + F.BENCH - 9, G.Art.dot(34 / 32, G.dpr)); }
     Object.values(DATA.rows).forEach((n, i) => F.text(c, n, v.X(82 + i * 16), Math.max(8, v.Y(1.6)), 12, '#fff6dc'));
     F.text(c, '出撃 ' + G.Run.field(G.run).filter(u => !F.hidden.has(u.uid)).length + '/' + DATA.config.maxField, F.w - F.padR - 8, 14, 14, '#ffd84a', 'right');
+    F.drawInfo(c, v);
     F.drawFx(c, v);
     if (d) F.drawUnit(c, d.u, d.x, d.y + 4, v.d);
   },
   drawUnit(c, u, x, y, d) {
     const F = G.FieldView, k = G.Run.rank(u); G.Art.stand(c, u.id, x, y, d, Math.floor(F.clock * 2 + u.uid * 0.5) % 2, 'u');
     F.text(c, k, x + 14 * d, y - 5, 12, F.RANK[k]);
+    if (u.lv > 1) F.text(c, String(u.lv), x - 14 * d, y - 5, 12, '#ffffff');
+    if (G.Run.canPromote(u) && Math.floor(F.clock * 3) % 3) F.text(c, '昇格!', x, y - 34 * d, 12, '#ffd84a');
+  },
+  // 右の空いた場所に、陣営ボーナスとコアを並べる
+  drawInfo(c, v) {
+    const F = G.FieldView, x = F.w - F.padR - 8; let y = 34;
+    for (const f of G.Battle.factions(G.Run.field(G.run).filter(u => !F.hidden.has(u.uid)))) { const d = DATA.factions[f.id]; F.text(c, d.name + ' ' + f.n + (f.next ? '/' + f.next.n : ''), x, y, 13, f.step ? d.color : '#a99bb0', 'right'); y += 17; }
+    G.run.cores.forEach((id, i) => G.Art.draw(c, 'core_' + id, x - 8 - (i % 5) * 18, v.h - 12 - Math.floor(i / 5) * 18, 16));
   },
   // 召喚された場所に金の光とコインを出す
   welcome(u) {

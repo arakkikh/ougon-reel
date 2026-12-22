@@ -117,6 +117,8 @@ var G = globalThis.G || (globalThis.G = {});
   };
 
   G.Figures = {
+    // 続きの絵(js/figures2.js)で使う道具
+    kit: { put, R, E, T, L, dot, legs, torso, head, bow, FIG, C: { INK, SKIN, STEEL, DSTEEL, GOLD, WOOD, RED, WHITE } },
     has: k => !!FIG[k], size: k => FIG[k][0],
     make(key, f) {
       N = FIG[key][0]; g = new Array(N * N).fill(null); FIG[key][1](f || 0);

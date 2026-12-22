@@ -7,7 +7,8 @@ G.Save = {
   run() {
     const r = G.Save.read('run');
     // 壊れた保存や、今の版にない仲間が含まれる保存は使わない
-    if (!r || r.v !== 2 || r.over || !Array.isArray(r.units) || !(r.wave >= 1 && r.wave <= DATA.config.lastWave)) return null;
+    if (!r || r.v !== 3 || r.over || !Array.isArray(r.units) || !(r.wave >= 1 && r.wave <= DATA.config.lastWave)) return null;
+    if (!Array.isArray(r.cores) || !r.shop || !r.next || !r.cores.every(id => DATA.cores[id])) return null;
     return r.units.every(u => DATA.units[u.id] && DATA.traits[u.trait]) ? r : null;
   }
 };

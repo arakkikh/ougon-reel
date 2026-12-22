@@ -28,6 +28,8 @@ G.Audio = {
       case 'stop': T(170 - n * 10, 0.12, 'square', 0.22, 80); break;
       case 'tense': T(330, 0.7, 'sawtooth', 0.07, 760); break;
       case 'line': [0, 4, 7, 12].forEach((s, i) => T(440 * Math.pow(2, (s + n * 3) / 12), 0.28, 'triangle', 0.3, 0, i * 0.06)); break;
+      case 'buy': T(880, 0.08, 'square', 0.12); T(1320, 0.18, 'square', 0.12, 0, 0.07); break;
+      case 'promote': [0, 4, 7, 12, 16, 19, 24].forEach((s, i) => T(330 * Math.pow(2, s / 12), 0.5, 'triangle', 0.28, 0, 0.5 + i * 0.09)); T(120, 0.6, 'sawtooth', 0.1, 900); break;
       case 'miss': T(220, 0.2, 'sine', 0.2, 150); break;
       case 'melee': T(190, 0.07, 'square', 0.09, 90); break;
       case 'arrow': T(900, 0.06, 'triangle', 0.1, 400); break;
