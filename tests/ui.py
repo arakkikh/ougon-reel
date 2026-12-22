@@ -13,6 +13,8 @@ with sync_playwright() as p:
     cx.set_default_timeout(8000); g = cx.new_page(); g.on('pageerror', lambda e: errs.append('エラー ' + str(e))); g.on('console', lambda m: m.type == 'error' and errs.append('記録 ' + m.text))
     shot = lambda n: g.screenshot(path=f'{OUT}/{W}x{H}-{n}.png')
     idle = lambda: g.wait_for_function("G.SlotView.mode==='idle'")
+    # 部品の中の位置を、画面上の位置に直す(90度回した表示にも対応)
+    pt = lambda q, xy: g.evaluate("()=>{const el=document.querySelector('%s'),p=%s,r=el.getBoundingClientRect();return G.rot?[r.right-p[1],r.top+p[0]]:[r.left+p[0],r.top+p[1]]}" % (q, xy))
     def wild():
         if g.locator('#modal').is_visible(): g.locator('.grid button').first.tap(); 
     g.goto(f'http://127.0.0.1:{srv.server_port}/'); g.wait_for_timeout(300); shot('1title')
@@ -20,8 +22,8 @@ with sync_playwright() as p:
     # 出目を固定して同じ流れを試す
     g.evaluate("()=>{const r=G.Run.create(7);Object.assign(G.run,r);G.Save.write('run',G.run);G.SlotView.set(G.run.grid)}")
     g.wait_for_timeout(100); shot('2prep')
-    ok(g.evaluate("document.documentElement.scrollHeight<=innerHeight && document.querySelector('#go').getBoundingClientRect().bottom<=innerHeight"), '全部が画面内に収まる')
-    ok(g.evaluate("G.FieldView.h>=170"), '戦場の高さ ' + str(g.evaluate("Math.round(G.FieldView.h)")))
+    ok(g.evaluate("['#go','#spin','#slot','#menu','#field'].every(q=>{const r=document.querySelector(q).getBoundingClientRect();return r.left>=-1&&r.top>=-1&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1})"), '全部が画面内に収まる')
+    ok(g.evaluate("G.FieldView.view().s*12>=44"), '1マスの高さ ' + str(g.evaluate("Math.round(G.FieldView.view().s*12)")))
     spun = 0
     while g.evaluate("G.Run.spinBlock(G.run)===null"):
         g.locator('#spin').tap(); g.wait_for_timeout(700)
@@ -31,15 +33,16 @@ with sync_playwright() as p:
     n = g.evaluate("G.run.units.length"); ok(n >= 1, f'仲間が来た {n}体')
     o = g.evaluate("G.SlotView.options[0]||null")
     if o:
-        g.wait_for_timeout(300); shot('5nudge'); r = g.locator('#slot').bounding_box()
-        g.touchscreen.tap(r['x'] + r['width'] * (10 + 72 * o['reel'] + 36) / 236, r['y'] + (12 if o['dir'] < 0 else r['height'] - 12)); g.wait_for_timeout(100); idle(); g.wait_for_timeout(80); shot('6nudged'); wild()
+        g.wait_for_timeout(300); shot('5nudge'); t = pt('#slot', f"[(46+72*{o['reel']})*el.clientWidth/236,({o['dir']}<0?12:202)*el.clientHeight/214]")
+        g.touchscreen.tap(*t); g.wait_for_timeout(100); idle(); g.wait_for_timeout(80); shot('6nudged'); wild()
         ok(g.evaluate("G.run.units.length") == n + len(o['hits']), 'ナッジで予告どおり召喚')
     g.wait_for_timeout(2500)
     # ドラッグで空きマスへ
-    q = g.evaluate("()=>{const F=G.FieldView,v=F.view(),u=G.Run.field(G.run)[0],i=[...Array(12).keys()].find(i=>!G.run.units.some(x=>x.pos===i)),a=F.place(u),p=G.Battle.cell(i),r=F.cv.getBoundingClientRect();return{uid:u.uid,i,ax:a[0]+r.x,ay:a[1]+r.y,bx:v.x(p.x)+r.x,by:v.y(p.y)+r.y}}")
-    g.mouse.move(q['ax'], q['ay']); g.mouse.down(); g.mouse.move((q['ax'] + q['bx']) / 2, q['by']); g.mouse.move(q['bx'], q['by']); g.wait_for_timeout(80); shot('7drag'); g.mouse.up()
+    q = g.evaluate("()=>{const F=G.FieldView,v=F.view(),u=G.Run.field(G.run)[0],i=[...Array(12).keys()].find(i=>!G.run.units.some(x=>x.pos===i)),a=F.place(u),p=G.Battle.cell(i);return{uid:u.uid,i,a:[a[0],a[1]],b:[v.X(p.y),v.Y(p.x)]}}")
+    A, B = pt('#field', str(q['a'])), pt('#field', str(q['b']))
+    g.mouse.move(*A); g.mouse.down(); g.mouse.move((A[0] + B[0]) / 2, (A[1] + B[1]) / 2); g.mouse.move(*B); g.wait_for_timeout(80); shot('7drag'); g.mouse.up()
     ok(g.evaluate("u=>G.run.units.find(x=>x.uid===u).pos", q['uid']) == q['i'], 'ドラッグで配置')
-    g.touchscreen.tap(q['bx'], q['by']); g.wait_for_timeout(300); shot('8sheet'); ok(g.locator('.rows').is_visible(), '押すと詳細'); g.locator('[data-a=x]').tap()
+    g.touchscreen.tap(*B); g.wait_for_timeout(300); shot('8sheet'); ok(g.locator('.rows').is_visible(), '押すと詳細'); g.locator('[data-a=x]').tap()
     g.locator('#fore').tap(); g.wait_for_timeout(250); shot('9foes'); g.locator('[data-a=x]').tap()
     g.locator('#go').tap(); g.wait_for_timeout(100)
     if not g.locator('#fight').is_visible(): g.locator('#go').tap()

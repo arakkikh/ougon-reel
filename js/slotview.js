@@ -6,13 +6,17 @@ G.SlotView = {
 
   init(canvas) {
     const S = G.SlotView; S.cv = canvas; S.c = canvas.getContext('2d');
-    canvas.width = S.W * G.dpr; canvas.height = S.H * G.dpr;
+    S.resize(S.W);
     canvas.addEventListener('pointerdown', e => {
-      const r = canvas.getBoundingClientRect(), x = (e.clientX - r.left) * S.W / r.width, y = (e.clientY - r.top) * S.H / r.height;
+      const q = G.local(e, canvas), x = q[0] * S.W / q[2], y = q[1] * S.H / q[3];
       if (S.mode !== 'idle') { S.skip(); return; }
       const reel = Math.floor((x - S.FX) / S.CW), dir = y < S.FY + 4 ? -1 : y > S.H - S.FY - 4 ? 1 : 0;
       if (reel >= 0 && reel < 3 && dir) S.onArrow(reel, dir);
     });
+  },
+  // w は画面上の横幅。k は「台の1」を画面の点いくつで描くか
+  resize(w) {
+    const S = G.SlotView, h = w * S.H / S.W; S.k = w / S.W * G.dpr; S.cv.style.width = w + 'px'; S.cv.style.height = h + 'px'; S.cv.width = Math.round(w * G.dpr); S.cv.height = Math.round(h * G.dpr);
   },
   set(grid) { G.SlotView.reels = grid.map(c => ({ strip: c.slice(), off: 0, stopped: true })); G.SlotView.lines = []; },
 
@@ -74,16 +78,16 @@ G.SlotView = {
 
   draw() {
     const S = G.SlotView, c = S.c, w = 216, h = S.CH * 3;
-    c.setTransform(G.dpr, 0, 0, G.dpr, 0, 0); c.clearRect(0, 0, S.W, S.H);
+    c.setTransform(S.k, 0, 0, S.k, 0, 0); c.clearRect(0, 0, S.W, S.H);
     if (S.shake) c.translate((Math.random() - 0.5) * 7 * S.shake, (Math.random() - 0.5) * 7 * S.shake);
     // 台枠
-    const gold = c.createLinearGradient(0, S.FY, 0, S.FY + h); gold.addColorStop(0, '#ffe08a'); gold.addColorStop(0.5, '#c98a1e'); gold.addColorStop(1, '#8a5510');
-    c.fillStyle = gold; c.beginPath(); c.roundRect(S.FX - 8, S.FY - 5, w + 16, h + 10, 12); c.fill(); c.lineWidth = 1.5; c.strokeStyle = '#5a3208'; c.stroke();
+    c.fillStyle = '#1d1320'; c.fillRect(S.FX - 10, S.FY - 4, w + 20, h + 8); c.fillRect(S.FX - 8, S.FY - 6, w + 16, h + 12);
+    c.fillStyle = S.tensed ? '#ffe27a' : '#f2b632'; c.fillRect(S.FX - 8, S.FY - 4, w + 16, h + 8); c.fillStyle = '#fff0b0'; c.fillRect(S.FX - 8, S.FY - 4, w + 16, 1.5); c.fillStyle = '#a86a18'; c.fillRect(S.FX - 8, S.FY + h + 2, w + 16, 2);
     // 枠の電球。回転中や当たりでは速く光る
     const fast = S.mode !== 'idle', step = Math.floor(S.clock * (S.tensed ? 16 : fast ? 9 : 2));
-    for (let i = 0; i < 9; i++) for (const sd of [0, 1]) { const on = (i + step + sd) % 3 === 0; c.beginPath(); c.arc(sd ? S.FX + w + 4 : S.FX - 4, S.FY + 8 + i * (h - 16) / 8, 2.6, 0, 7); c.fillStyle = on ? '#fffbe0' : '#a3201f'; c.fill(); }
-    c.save(); c.beginPath(); c.roundRect(S.FX, S.FY, w, h, 7); c.clip();
-    c.fillStyle = '#f3ead6'; c.fillRect(S.FX, S.FY, w, h);
+    for (let i = 0; i < 9; i++) for (const sd of [0, 1]) { const on = (i + step + sd) % 3 === 0; c.fillStyle = on ? '#ffffff' : '#a3201f'; c.fillRect((sd ? S.FX + w + 4 : S.FX - 4) - 2, S.FY + 6 + i * (h - 16) / 8, 4, 4); }
+    c.save(); c.beginPath(); c.rect(S.FX, S.FY, w, h); c.clip();
+    c.fillStyle = '#fff3d6'; c.fillRect(S.FX, S.FY, w, h);
     S.reels.forEach((r, i) => {
       const x = S.FX + S.CW * i;
       for (let row = -1; row <= 3; row++) {
@@ -92,14 +96,12 @@ G.SlotView = {
         const y = S.FY + S.CH * (row - fr) + S.CH / 2 + (r.bump ? Math.sin(r.bump * 3.14) * 4 : 0);
         const u = DATA.units[sym];
         c.fillStyle = u ? G.Art.color(sym) + '4a' : '#ffd34d90';
-        c.beginPath(); c.roundRect(x + 5, y - S.CH / 2 + 3, S.CW - 10, S.CH - 6, 9); c.fill();
-        G.Art.draw(c, sym, x + S.CW / 2, y, 44);
+        c.fillRect(x + 4, y - S.CH / 2 + 2, S.CW - 8, S.CH - 4);
+        G.Art.draw(c, sym, x + S.CW / 2, y, 46, S.k);
       }
-      if (i) { c.fillStyle = '#c9b994'; c.fillRect(x - 0.75, S.FY, 1.5, h); }
+      if (i) { c.fillStyle = '#7a4a2a'; c.fillRect(x - 1, S.FY, 2, h); }
     });
-    const g = c.createLinearGradient(0, S.FY, 0, S.FY + h);
-    g.addColorStop(0, 'rgba(40,25,5,.35)'); g.addColorStop(0.16, 'rgba(40,25,5,0)'); g.addColorStop(0.84, 'rgba(40,25,5,0)'); g.addColorStop(1, 'rgba(40,25,5,.35)');
-    c.fillStyle = g; c.fillRect(S.FX, S.FY, w, h);
+    c.fillStyle = 'rgba(60,30,20,.3)'; c.fillRect(S.FX, S.FY, w, 4); c.fillRect(S.FX, S.FY + h - 4, w, 4);
     c.restore();
 
     // 揃ったライン
@@ -116,20 +118,21 @@ G.SlotView = {
     for (let reel = 0; reel < 3; reel++) for (const dir of [-1, 1]) {
       const o = opts.find(q => q.reel === reel && q.dir === dir), x = S.FX + S.CW * reel + 4, y = dir < 0 ? 0 : S.H - S.AH + 2, bw = S.CW - 8, bh = S.AH - 3;
       const on = o && o === cur;
-      c.globalAlpha = o ? 1 : 0.35; c.fillStyle = on ? '#f5c044' : o ? '#8a6428' : '#4a2c2a';
-      c.beginPath(); c.roundRect(x, y, bw, bh, 8); c.fill();
+      c.globalAlpha = o ? 1 : 0.35; c.fillStyle = on ? '#ffd84a' : o ? '#a06a20' : '#5b3a48';
+      c.fillRect(x, y, bw, bh);
       c.fillStyle = on ? '#2b1900' : '#fbf3e2'; const ax = x + bw / 2 - (o ? 13 : 0), ay = y + bh / 2;
-      c.beginPath(); c.moveTo(ax - 7, ay - dir * 4); c.lineTo(ax + 7, ay - dir * 4); c.lineTo(ax, ay + dir * 5); c.fill();
-      if (o) G.Art.draw(c, o.hits[0].sym, x + bw / 2 + 12, ay, 23);
+      for (let q = 0; q < 4; q++) c.fillRect(ax - 8 + q * 2, ay + dir * (q * 2 - 3) - 1, 16 - q * 4, 2);
+      if (o) G.Art.draw(c, o.hits[0].sym, x + bw / 2 + 12, ay, 24, S.k);
       c.globalAlpha = 1;
     }
-    for (const o of S.coins) { c.beginPath(); c.ellipse(o.x, o.y, 5.5 * Math.abs(Math.cos(o.t * 11)) + 1, 5.5, 0, 0, 7); c.fillStyle = '#ffd84a'; c.fill(); c.lineWidth = 1.3; c.strokeStyle = '#8a5a10'; c.stroke(); }
+    for (const o of S.coins) { const a = [8, 6, 2, 6][Math.floor(o.t * 14) % 4]; c.fillStyle = '#8a5a10'; c.fillRect(o.x - a / 2 - 1.5, o.y - 5.5, a + 3, 11); c.fillStyle = '#ffd84a'; c.fillRect(o.x - a / 2, o.y - 4, a, 8); }
   },
   line(cells, col, w, alpha, dash) {
     const S = G.SlotView, c = S.c, p = cells.map(q => S.center(q[0], q[1]));
-    c.save(); c.globalAlpha = alpha; c.strokeStyle = col; c.lineWidth = w; c.lineCap = 'round'; if (dash) c.setLineDash([7, 8]);
-    c.shadowColor = col; c.shadowBlur = 8; c.beginPath(); c.moveTo(p[0][0], p[0][1]); c.lineTo(p[2][0], p[2][1]); c.stroke(); c.setLineDash([]);
-    for (const q of p) { c.lineWidth = 3; c.beginPath(); c.roundRect(q[0] - 31, q[1] - 22, 62, 44, 9); c.stroke(); }
+    // 点線状の四角でつなぐ
+    c.save(); c.globalAlpha = alpha; c.fillStyle = col; const n = dash ? 12 : 40;
+    for (let i = 0; i <= n; i++) c.fillRect(p[0][0] + (p[2][0] - p[0][0]) * i / n - w / 2, p[0][1] + (p[2][1] - p[0][1]) * i / n - w / 2, w, w);
+    for (const q of p) { const x = q[0] - 33, y = q[1] - 23; c.fillRect(x, y, 66, 3); c.fillRect(x, y + 43, 66, 3); c.fillRect(x, y, 3, 46); c.fillRect(x + 63, y, 3, 46); }
     c.restore();
   }
 };

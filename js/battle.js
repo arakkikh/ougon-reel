@@ -3,8 +3,9 @@ var G = globalThis.G || (globalThis.G = {});
 
 G.Battle = {
   DT: 1 / 20,
-  W: 100, GOAL: 130,          // 横幅と、城門のある縦位置
-  cell(i) { return { x: 14 + 24 * (i % 4), y: 82 + 16 * Math.floor(i / 4) }; },
+  // x=列の位置(画面では上下)、y=進んだ距離(画面では右から左)。GOAL が城門
+  W: 56, GOAL: 130,
+  cell(i) { return { x: 8.5 + 13 * (i % 4), y: 82 + 16 * Math.floor(i / 4) }; },
 
   create(units, wave, seed) {
     const c = DATA.config, w = DATA.waves[wave - 1];
@@ -131,7 +132,7 @@ G.Battle = {
     b.t += dt;
     while (b.queue.length && b.queue[0].at <= b.t) {
       const q = b.queue.shift(), big = DATA.enemies[q.id].size > 14;
-      G.Battle.spawn(b, q.id, big ? 50 : 12 + b.r.next() * 76, big ? -4 : -2 - b.r.next() * 4);
+      G.Battle.spawn(b, q.id, big ? 28 : 6 + b.r.next() * 44, big ? -4 : -2 - b.r.next() * 4);
     }
     const us = b.list.filter(o => o.side === 'u' && o.hp > 0), es = b.list.filter(o => o.side === 'e' && o.hp > 0);
 
@@ -149,7 +150,7 @@ G.Battle = {
         else if (a.skill === 'charge') a.charged = true;
         else if (a.skill === 'summon') {
           a.sk = 9;
-          for (const s of [-1, 1]) { G.Battle.spawn(b, DATA.enemies[a.key].summon, a.x + s * 18, a.y); b.total++; }
+          for (const s of [-1, 1]) { G.Battle.spawn(b, DATA.enemies[a.key].summon, a.x + s * 13, a.y); b.total++; }
           b.events.push({ k: 'call', x: a.x, y: a.y });
         } else a.sk = 1e9;
       }
@@ -178,7 +179,7 @@ G.Battle = {
         const dx = a.x - o.x, dy = a.y - o.y, d = Math.hypot(dx, dy), min = (a.size + o.size) * 0.62;
         if (d < min) { const s = (min - d) * 0.15; a.x += (d ? dx / d : (a.id > o.id ? 1 : -1)) * s; a.y += (d ? dy / d : 0) * s * 0.4; }
       }
-      a.x = Math.max(5, Math.min(95, a.x));
+      a.x = Math.max(4, Math.min(52, a.x));
 
       if (a.side === 'e' && a.y >= G.Battle.GOAL) {
         a.hp = 0; a.gone = true; b.passed++;

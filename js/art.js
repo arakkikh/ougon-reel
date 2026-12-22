@@ -1,4 +1,4 @@
-// 絵を描く係。画像の指定があれば画像、なければ js/figures.js の絵を使う
+// 絵を描く係。画像の指定があれば画像、なければ js/figures.js のドット絵を使う
 var G = globalThis.G || (globalThis.G = {});
 G.Art = {
   cache: {}, images: {},
@@ -7,24 +7,27 @@ G.Art = {
       const im = new Image(); im.onload = () => { G.Art.images[k] = im; }; im.src = DATA.art[k];
     }
   },
-  // 毎回描くと重いので、大きさごとに一度だけ描いて使い回す
-  sprite(key, px) {
-    px = Math.max(8, Math.round(px));
-    const id = key + px; if (G.Art.cache[id]) return G.Art.cache[id];
-    const t = document.createElement('canvas'); t.width = t.height = px; const c = t.getContext('2d');
-    c.translate(px / 2, px / 2); c.scale(px / 112, px / 112); G.Figures.draw(c, key);
+  sprite(key, f, flip) {
+    f = f || 0; const id = key + f + (flip ? 'L' : ''); if (G.Art.cache[id]) return G.Art.cache[id];
+    let t = G.Figures.make(key, f);
+    if (flip) { const s = t; t = document.createElement('canvas'); t.width = s.width; t.height = s.height; const c = t.getContext('2d'); c.translate(s.width, 0); c.scale(-1, 1); c.drawImage(s, 0, 0); }
     return (G.Art.cache[id] = t);
   },
-  draw(c, key, x, y, size) { c.drawImage(G.Art.images[key] || G.Art.sprite(key, size * (G.dpr || 1)), x - size / 2, y - size / 2, size, size); },
-  html(key, size) {
-    const src = DATA.art[key] || G.Art.sprite(key, size * (G.dpr || 1)).toDataURL();
-    return '<img class="ico" alt="" width="' + size + '" height="' + size + '" src="' + src + '">';
+  // 1ドットが画面の点の整数倍になる大きさ(にじませないため)。k は画面の細かさ
+  dot(want, k) { return Math.max(1, Math.round(want * k)) / k; },
+  // 中央(x,y)に、だいたい size の大きさで描く
+  draw(c, key, x, y, size, k) {
+    k = k || G.dpr || 1; c.imageSmoothingEnabled = false;
+    const im = G.Art.images[key], n = G.Figures.size(key), w = im ? size : n * G.Art.dot(size / n, k);
+    c.drawImage(im || G.Art.sprite(key), Math.round((x - w / 2) * k) / k, Math.round((y - w / 2) * k) / k, w, w);
   },
-  color(key) { return DATA.units[key] ? DATA.lines[DATA.units[key].line].color : '#e0b03a'; },
-  // 足元の台座と人物
-  token(c, key, x, y, r, side) {
-    c.beginPath(); c.ellipse(x, y + r * 0.85, r * 0.95, r * 0.36, 0, 0, 7); c.fillStyle = side === 'e' ? 'rgba(70,10,20,.6)' : 'rgba(10,20,10,.5)'; c.fill();
-    c.lineWidth = 2; c.strokeStyle = side === 'e' ? '#d8505f' : G.Art.color(key); c.stroke();
-    G.Art.draw(c, key, x, y - r * 0.12, r * 2.4);
-  }
+  // 足元(x,y)に立たせる。d は1ドットの大きさ。頭の上の位置を返す
+  stand(c, key, x, y, d, f, side) {
+    const n = G.Figures.size(key), w = n * d, k = G.dpr || 1; c.imageSmoothingEnabled = false;
+    c.fillStyle = 'rgba(12,10,20,.38)'; const sw = Math.round(n * 0.36) * d; c.fillRect(x - sw, y - d * 2, sw * 2, d * 2); c.fillRect(x - sw + d * 2, y - d * 3, sw * 2 - d * 4, d * 4);
+    c.drawImage(G.Art.images[key] || G.Art.sprite(key, f, side === 'e'), Math.round((x - w / 2) * k) / k, Math.round((y - w) * k) / k, w, w);
+    return y - w;
+  },
+  html(key, size) { return '<img class="ico" alt="" width="' + size + '" height="' + size + '" src="' + (DATA.art[key] || G.Art.sprite(key).toDataURL()) + '">'; },
+  color(key) { return DATA.units[key] ? DATA.lines[DATA.units[key].line].color : '#e0b03a'; }
 };

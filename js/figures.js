@@ -1,89 +1,130 @@
-// 人物や魔物の絵。すべてこのゲームのために図形で描いたもの(100×100の枠、中心が0,0)
+// ドット絵。すべてこのゲームのために、1マスずつの点の集まりとして作ったもの。
+// 全員右向きで描き、敵は左右を反転して使う。f: 0=立ち 1=歩き 2=攻撃
 var G = globalThis.G || (globalThis.G = {});
 (function () {
-  const INK = '#2b1a14', SKIN = '#f2c79c', STEEL = '#c3ccd6', STEEL2 = '#8996a5', GOLD = '#f2b93b', WOOD = '#8a5a33';
-  let c;
-  const done = (fill, w) => { if (fill) { c.fillStyle = fill; c.fill(); } if (w !== 0) { c.lineWidth = w || 3; c.strokeStyle = INK; c.stroke(); } };
-  const el = (x, y, a, b, fill, w, rot) => { c.beginPath(); c.ellipse(x, y, a, b, rot || 0, 0, 7); done(fill, w); };
-  const po = (p, fill, w) => { c.beginPath(); for (let i = 0; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]); c.closePath(); done(fill, w); };
-  const rr = (x, y, w, h, r, fill, lw) => { c.beginPath(); c.roundRect(x, y, w, h, r); done(fill, lw); };
-  const pa = (d, fill, w) => { const p = new Path2D(d); if (fill) { c.fillStyle = fill; c.fill(p); } if (w !== 0) { c.lineWidth = w || 3; c.strokeStyle = INK; c.stroke(p); } };
-  // 縁取りのある棒
-  const bar = (x1, y1, x2, y2, col, w) => { c.lineCap = 'round'; for (const [s, t] of [[INK, w + 4], [col, w]]) { c.strokeStyle = s; c.lineWidth = t; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); } };
-  const eyes = (x, y, gap, col, r) => { el(x - gap, y, r || 2.6, (r || 2.6) * 1.3, col || INK, 0); el(x + gap, y, r || 2.6, (r || 2.6) * 1.3, col || INK, 0); };
-  const body = (cloth, belt) => { rr(-13, 32, 10, 13, 4, '#5b3a29'); rr(3, 32, 10, 13, 4, '#5b3a29'); pa('M-16 12 Q0 4 16 12 L19 37 L-19 37 Z', cloth); rr(-18, 27, 36, 5, 1, belt || '#6b4226', 2); };
-  const face = () => { el(0, -9, 19, 18, SKIN); eyes(0, -7, 7); };
-  const bow = (x, y, s) => { c.lineCap = 'round'; for (const [k, w] of [[INK, 8], ['#b57a3f', 4]]) { c.strokeStyle = k; c.lineWidth = w; c.beginPath(); c.arc(x - 10 * s, y, 25 * s, -1.15, 1.15); c.stroke(); } c.strokeStyle = '#f7ead0'; c.lineWidth = 1.8; c.beginPath(); c.moveTo(x, y - 22 * s); c.lineTo(x - 5 * s, y); c.lineTo(x, y + 22 * s); c.stroke(); };
-  const goblinHead = (y, col) => { po([-15, y - 2, -40, y - 14, -18, y + 9], col); po([15, y - 2, 40, y - 14, 18, y + 9], col); el(0, y, 20, 18, col); el(-7.5, y - 2, 5.5, 5, '#ffe45c', 2); el(7.5, y - 2, 5.5, 5, '#ffe45c', 2); eyes(0, y - 2, 7, INK, 2); pa(`M-9 ${y + 9} Q0 ${y + 14} 9 ${y + 9}`, null, 2.5); po([-6, y + 10, -4, y + 5, -2, y + 11], '#fff', 1.2); po([6, y + 10, 4, y + 5, 2, y + 11], '#fff', 1.2); };
+  const INK = '#1d1320', SKIN = '#f0bd8c', STEEL = '#b4c2d4', DSTEEL = '#7486a0', GOLD = '#f2b632', WOOD = '#96602f', RED = '#cf3b41', WHITE = '#f6efdf', GOB = '#74ad42', BOOT = '#5c3b2a';
+  let N, g;
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const mix = (h, t, k) => '#' + rgb(h).map((v, i) => Math.round(v + (t[i] - v) * k).toString(16).padStart(2, '0')).join('');
+  const dark = h => mix(h, [38, 18, 52], 0.38), lite = h => mix(h, [255, 246, 205], 0.38);
+  // 形(どのマスを塗るか)
+  const R = (x, y, w, h) => (i, j) => i >= x && i < x + w && j >= y && j < y + h;
+  const E = (cx, cy, a, b) => (i, j) => ((i - cx) / a) ** 2 + ((j - cy) / b) ** 2 <= 1.02;
+  const T = (...p) => (i, j) => { let s = false; const n = p.length / 2; for (let a = 0, b = n - 1; a < n; b = a++) { const x1 = p[a * 2], y1 = p[a * 2 + 1], x2 = p[b * 2], y2 = p[b * 2 + 1]; if ((y1 > j + 0.5) !== (y2 > j + 0.5) && i + 0.5 < (x2 - x1) * (j + 0.5 - y1) / (y2 - y1) + x1) s = !s; } return s; };
+  const L = (x1, y1, x2, y2, w) => { const m = new Set(), n = Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1)) || 1; w = w || 1; for (let k = 0; k <= n; k++) { const x = Math.round(x1 + (x2 - x1) * k / n), y = Math.round(y1 + (y2 - y1) * k / n); for (let a = 0; a < w; a++) for (let b = 0; b < w; b++) m.add((x + a) + ',' + (y + b)); } return (i, j) => m.has(i + ',' + j); };
+  // 部品を塗る。上と左は明るく、下と右は暗く。下の絵との境目も暗くする。flat=陰影なし
+  function put(col, shape, flat) {
+    const m = []; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (shape(i, j)) m.push([i, j]);
+    const has = (i, j) => shape(i, j);
+    if (!flat) for (const [i, j] of m) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = i + a, y = j + b; if (!has(x, y) && x >= 0 && y >= 0 && x < N && y < N && g[y * N + x]) g[y * N + x] = mix(g[y * N + x], [29, 19, 32], 0.6); }
+    for (const [i, j] of m) g[j * N + i] = flat ? col : !has(i, j + 1) || !has(i + 1, j) ? dark(col) : !has(i, j - 1) || !has(i - 1, j) ? lite(col) : col;
+  }
+  const dot = (x, y, col, h) => put(col, R(x, y, 1, h || 1), true);
+
+  // 人型の土台。b=歩きの上下
+  const legs = (f, col) => { const a = f === 1 ? 1 : 0; put(col || BOOT, R(11 + a, 26, 3, 4)); put(col || BOOT, R(17 - a, 26, 3, 4)); };
+  const torso = (col, b, belt) => { put(col, T(10, 17 + b, 21, 17 + b, 22, 27, 9, 27)); put(belt || '#6d4526', R(10, 23 + b, 12, 1), true); };
+  const head = (b, col) => { put(col || SKIN, E(15.5, 11.5 + b, 6, 5.6)); dot(17, 11 + b, INK, 2); dot(20, 11 + b, INK, 2); };
+  const bow = (x, y, f) => { put(WOOD, L(x, y - 7, x + 3, y - 4)); put(WOOD, L(x + 3, y - 3, x + 3, y + 3)); put(WOOD, L(x + 3, y + 4, x, y + 7)); const k = f === 2 ? 0 : -3; put(WHITE, L(x, y - 6, x + k, y), true); put(WHITE, L(x + k, y, x, y + 6), true); if (f !== 2) { put(WHITE, L(x - 3, y, x + 5, y), true); dot(x + 5, y, STEEL); } };
+  const goblin = (b, col) => { col = col || GOB; put(col, T(3, 6 + b, 12, 9 + b, 12, 14 + b)); put(col, T(29, 6 + b, 20, 9 + b, 20, 14 + b)); put(col, E(16, 11.5 + b, 6.5, 5.6)); for (const x of [15, 19]) { put('#ffe45c', R(x, 9 + b, 3, 3), true); dot(x + 1, 10 + b, INK, 2); } put(INK, R(15, 14 + b, 6, 1), true); dot(16, 14 + b, WHITE); dot(20, 14 + b, WHITE); };
 
   const FIG = {
-    senshi() {
-      bar(27, 24, 33, -20, STEEL, 6); bar(22, 14, 34, 12, GOLD, 3);
-      body('#3f6fb5'); face();
-      pa('M-20 -8 Q-22 -33 0 -34 Q22 -33 20 -8 L14 -14 L4 -15 L3 1 L-3 1 L-4 -15 L-14 -14 Z', STEEL); bar(0, -32, 0, -38, '#d2433f', 5);
-      pa('M-42 4 Q-26 -4 -9 4 Q-8 28 -25.5 41 Q-43 28 -42 4 Z', '#d2433f', 3.5); po([-29, 6, -22, 6, -22, 15, -13, 15, -13, 21, -22, 21, -22, 32, -29, 32, -29, 21, -38, 21, -38, 15, -29, 15], GOLD, 1.5);
-    },
-    yumi() {
-      bar(-16, 8, -28, -20, '#7a4a2a', 7); bar(-22, -12, -28, -28, '#f7ead0', 2.5);
-      body('#4c9a4a'); po([-16, -9, -35, -18, -17, -1], SKIN); po([16, -9, 35, -18, 17, -1], SKIN); face();
-      pa('M-20 -5 Q-27 -34 2 -40 Q26 -34 20 -5 Q12 -22 0 -21 Q-12 -22 -20 -5 Z', '#2f7a3b'); pa('M-15 -10 Q-4 -20 12 -14 Q4 -22 -8 -21 Z', '#f0d266', 1.5);
-      bow(35, 14, 1); bar(14, 14, 40, 14, '#f7ead0', 2); po([40, 9, 49, 14, 40, 19], STEEL, 2);
-    },
-    yari() {
-      bar(29, 44, 29, -28, WOOD, 4); po([29, -49, 37, -31, 29, -22, 21, -31], STEEL, 2.5); po([31, -22, 45, -16, 31, -10], '#d2433f', 2);
-      body('#d08a35'); face(); el(0, -18, 27, 7, STEEL); pa('M-17 -19 Q-15 -37 0 -37 Q15 -37 17 -19 Z', STEEL); pa('M-7 3 Q0 -2 7 3', '#7a4a2a', 2.5);
-      el(27, 20, 6, 6, SKIN);
-    },
-    mahou() {
-      bar(29, 43, 29, -12, WOOD, 4); el(29, -20, 10, 10, '#6fe0ff'); el(26, -23, 3, 3, '#fff', 0);
-      pa('M-15 10 Q0 3 15 10 L22 44 L-22 44 Z', '#7a4fc0'); po([-3, 12, 3, 12, 5, 44, -5, 44], GOLD, 1.5); face();
-      pa('M-15 -2 Q-13 25 0 32 Q13 25 15 -2 Q0 8 -15 -2 Z', '#f4efe6'); eyes(0, -7, 7);
-      pa('M-17 -17 Q-10 -40 10 -49 Q8 -36 18 -17 Z', '#7a4fc0'); el(0, -16, 30, 7, '#7a4fc0'); rr(-16, -23, 33, 5, 1, GOLD, 1.5); el(23, 18, 6, 6, '#7a4fc0');
-    },
-    kihei() {
-      bar(-46, 2, 46, -23, '#e9d9b8', 4.5);
-      pa('M-33 8 Q-47 14 -42 36 Q-35 28 -30 18 Z', '#4a2a1c');
-      for (const x of [-26, -12, 10, 22]) rr(x, 24, 8, 21, 3, '#8a5230');
-      el(-2, 17, 32, 15, '#a4653a'); pa('M17 16 Q18 -5 28 -14 L46 -5 Q49 3 43 7 L33 4 L32 20 Z', '#a4653a'); po([27, -13, 28, -23, 34, -13], '#a4653a'); pa('M16 10 Q14 -8 27 -15 L22 -17 Q9 -8 11 10 Z', '#4a2a1c', 2); el(36, -5, 2.2, 2.6, INK, 0);
-      pa('M-19 10 Q-7 5 6 10 L8 22 L-20 22 Z', '#d2433f'); pa('M-15 -10 Q-6 -15 4 -10 L6 13 L-17 13 Z', STEEL2);
-      el(-6, -22, 13, 12, SKIN); pa('M-20 -21 Q-20 -39 -6 -39 Q8 -39 8 -21 Z', STEEL); rr(-16, -24, 21, 5, 2, INK, 0); pa('M-6 -38 Q-20 -50 -28 -36 Q-16 -40 -6 -34 Z', '#d2433f', 2); el(4, -5, 5, 5, STEEL);
-    },
-    kettou() {
-      pa('M-15 8 Q-37 24 -31 43 L0 38 L31 43 Q37 24 15 8 Z', '#8f1f33'); bar(26, 20, 44, -30, '#e8eef4', 3); el(27, 18, 8, 4, GOLD, 2, 0.3);
-      body('#f0e6d6', GOLD); pa('M-20 -6 Q-25 12 -15 12 L-12 -12 Z', '#e6b84b'); pa('M20 -6 Q25 12 15 12 L12 -12 Z', '#e6b84b'); face();
-      pa('M-10 1 Q-4 -3 0 1 Q4 -3 10 1 Q4 4 0 2 Q-4 4 -10 1 Z', '#a9762a', 1.2);
-      el(0, -20, 29, 7, '#c23b4a'); pa('M-16 -21 Q-14 -37 3 -36 Q16 -35 17 -21 Z', '#c23b4a'); pa('M8 -26 Q24 -50 42 -39 Q30 -34 14 -22 Z', '#fff6e2', 2);
-    },
-    wild() {
-      pa('M-20 -4 Q-46 -8 -40 -33 Q-24 -36 -8 -20 Z', '#d2433f'); pa('M20 -4 Q46 -8 40 -33 Q24 -36 8 -20 Z', '#3d9a5a'); pa('M-17 -10 Q-12 -42 0 -47 Q12 -42 17 -10 Z', GOLD);
-      el(-41, -34, 6, 6, '#ffe27a', 2.5); el(41, -34, 6, 6, '#ffe27a', 2.5); el(0, -46, 6, 6, '#ffe27a', 2.5);
-      el(0, 9, 25, 25, '#fff3df'); po([-10, -4, -5, 6, -10, 15, -15, 6], '#3d9a5a', 0); po([10, -4, 15, 6, 10, 15, 5, 6], '#d2433f', 0); eyes(0, 5, 10, INK, 3.2); el(0, 13, 4.5, 4.5, '#d2433f', 2); pa('M-15 18 Q0 36 15 18 Q0 25 -15 18 Z', '#8f1f33', 2.5);
-      po([-24, 32, -14, 26, -7, 35, 0, 28, 7, 35, 14, 26, 24, 32, 14, 46, 0, 40, -14, 46], '#d2433f');
-    },
+    senshi: [32, f => {
+      const b = f === 1 ? 1 : 0;
+      if (f !== 2) { put(STEEL, L(5, 7 + b, 8, 18 + b, 2)); put(GOLD, L(6, 19 + b, 11, 17 + b)); }
+      legs(f); torso('#3c6fc0', b); head(b);
+      put(STEEL, (i, j) => E(15.5, 9.5 + b, 7, 6)(i, j) && (j <= 9 + b || i <= 12)); dot(18, 10 + b, STEEL, 3); put(RED, T(11, 4 + b, 14, 1 + b, 21, 2 + b, 18, 5 + b));
+      put(RED, T(18, 16 + b, 27, 16 + b, 27, 23 + b, 22.5, 28 + b, 18, 23 + b)); put(GOLD, R(22, 17 + b, 1, 9), true); put(GOLD, R(19, 20 + b, 7, 1), true);
+      if (f === 2) { put(GOLD, L(19, 13, 19, 17)); put(STEEL, L(20, 14, 30, 11, 2)); }
+    }],
+    yumi: [32, f => {
+      const b = f === 1 ? 1 : 0;
+      put('#7a4a2a', T(6, 13 + b, 10, 12 + b, 12, 23 + b, 8, 24 + b)); dot(7, 11 + b, WHITE, 2); dot(9, 10 + b, WHITE, 2);
+      legs(f); torso('#58a848', b); head(b); put(SKIN, T(10, 9 + b, 5, 7 + b, 11, 14 + b));
+      put('#2f7d42', (i, j) => E(14.5, 9 + b, 7, 7)(i, j) && (j <= 7 + b || i <= 11 && j <= 9 + b)); put('#2f7d42', T(9, 5 + b, 4, 3 + b, 12, 2 + b)); put('#f0d266', R(16, 8 + b, 5, 1), true);
+      bow(24, 18 + b, f);
+    }],
+    yari: [32, f => {
+      const b = f === 1 ? 1 : 0;
+      legs(f); torso('#dd8f34', b); head(b); put(STEEL, E(15.5, 6 + b, 5.5, 4)); put(STEEL, R(8, 8 + b, 16, 2));
+      if (f === 2) { put(WOOD, L(5, 20, 25, 20)); put(STEEL, T(25, 17, 32, 20.5, 25, 24)); put(RED, R(22, 19, 2, 4)); }
+      else { put(WOOD, L(24, 8 + b, 24, 29)); put(STEEL, T(24.5, 0 + b, 28, 6 + b, 24.5, 9 + b, 21, 6 + b)); put(RED, T(25, 10 + b, 30, 12 + b, 25, 14 + b)); }
+      put(SKIN, R(23, 19 + b, 3, 3));
+    }],
+    mahou: [32, f => {
+      const b = f === 1 ? 1 : 0;
+      put('#7d50c8', T(10, 16 + b, 21, 16 + b, 24, 30, 7, 30)); put(GOLD, R(8, 28, 15, 1), true); head(b);
+      put(WHITE, T(12, 14 + b, 22, 14 + b, 20, 22 + b, 17, 25 + b, 13, 20 + b)); dot(18, 16 + b, '#b9a68e');
+      put('#7d50c8', T(9, 8 + b, 22, 8 + b, 17, 3 + b, 12, 0 + b, 9, 1 + b, 12, 3 + b)); put('#7d50c8', R(6, 8 + b, 19, 2)); put(GOLD, R(10, 7 + b, 12, 1), true);
+      const x = f === 2 ? 27 : 25; put(WOOD, L(x, 10 + b, 25, 29)); put(f === 2 ? '#d8fbff' : '#4fd0ee', E(x, 7 + b, f === 2 ? 4 : 2.6, f === 2 ? 4 : 2.6)); put('#7d50c8', R(23, 18 + b, 3, 3));
+    }],
+    kihei: [32, f => {
+      const a = f === 1 ? 1 : 0, H = '#a8683a', M = '#4b2b1e';
+      put(M, T(5, 18, 1, 20, 1, 28, 5, 24)); for (const [x, o] of [[6, a], [10, -a], [18, a], [22, -a]]) put(H, R(x + o, 24, 3, 6));
+      put(H, E(14, 21, 10, 4.6)); put(H, T(19, 20, 22, 9, 27, 10, 26, 22)); put(H, T(22, 9, 28, 9, 31, 13, 30, 16, 24, 14)); put(H, R(23, 6, 2, 3)); put(M, T(18, 18, 21, 8, 23, 8, 21, 19)); dot(26, 11, INK);
+      put(RED, R(8, 17, 9, 5)); put(DSTEEL, R(9, 10, 7, 8)); put(SKIN, E(12.5, 7, 4, 3.8)); put(STEEL, (i, j) => E(12.5, 6, 4.6, 4.2)(i, j) && j <= 6); put(INK, R(13, 7, 4, 1), true); put(RED, T(11, 2, 5, 0, 4, 5, 10, 4));
+      put('#ead8b0', f === 2 ? L(6, 15, 31, 15) : L(4, 17, 30, 8)); put(STEEL, R(14, 13, 3, 3));
+    }],
+    kettou: [32, f => {
+      const b = f === 1 ? 1 : 0;
+      put('#8d2140', T(11, 16 + b, 18, 16 + b, 16, 29, 4, 29 - b)); legs(f, '#3b2a45'); torso(WHITE, b, GOLD); put('#e8b84a', R(9, 9 + b, 4, 10)); head(b); put('#e8b84a', R(9, 9 + b, 3, 9)); put('#a06a28', R(17, 14 + b, 5, 1), true);
+      put(RED, E(14.5, 5.5 + b, 6, 3.4)); put(RED, R(7, 7 + b, 17, 2)); put(WHITE, T(12, 5 + b, 5, 0 + b, 3, 3 + b, 9, 7 + b));
+      if (f === 2) { put('#e6eef6', L(23, 18, 31, 18)); put(GOLD, R(22, 16, 1, 5)); } else { put('#e6eef6', L(23, 19 + b, 28, 7 + b)); put(GOLD, L(20, 19 + b, 25, 21 + b)); }
+    }],
+    wild: [32, () => {
+      put(RED, T(13, 12, 9, 5, 2, 5, 1, 12, 8, 17)); put('#3fa05c', T(18, 12, 22, 5, 29, 5, 30, 12, 23, 17)); put(GOLD, T(9, 12, 15.5, 1, 22, 12));
+      for (const [x, y] of [[2, 13], [29, 13], [15.5, 2]]) put('#ffe27a', E(x, y, 2, 2)); put(WHITE, E(15.5, 18, 8, 8));
+      put('#3fa05c', T(12.5, 12, 15, 17, 12.5, 21, 10, 17), true); put(RED, T(19.5, 12, 22, 17, 19.5, 21, 17, 17), true); dot(12, 16, INK, 2); dot(19, 16, INK, 2); put(RED, E(15.5, 19, 1.4, 1.4)); put(INK, R(11, 22, 10, 1), true); put('#8d2140', R(12, 23, 8, 1), true); dot(10, 21, INK); dot(21, 21, INK);
+      put(RED, T(7, 26, 13, 26, 15.5, 28, 18, 26, 25, 26, 21, 31, 15.5, 29, 10, 31));
+    }],
 
-    goblin() { bar(25, 28, 36, -6, WOOD, 9); body('#8a5a33'); goblinHead(-8, '#74a843'); el(25, 24, 6, 6, '#74a843'); },
-    thief() { el(-24, 10, 22, 24, '#c79a55'); po([-32, -10, -16, -10, -20, -20, -30, -20], '#c79a55'); el(-26, 12, 7, 7, GOLD, 2); body('#5a4a63'); goblinHead(-8, '#8bb356'); pa('M-22 -10 Q-20 -36 0 -36 Q20 -36 22 -10 Q0 -22 -22 -10 Z', '#5a4a63'); },
-    slinger() { body('#9b3d3d'); goblinHead(-8, '#74a843'); pa('M-20 -12 Q-12 -42 16 -36 Q22 -26 20 -12 Q0 -22 -20 -12 Z', '#c04a3f'); bow(37, 18, 0.85); },
-    wolf() {
-      pa('M-28 6 Q-50 -8 -44 -26 Q-36 -10 -24 -4 Z', '#77818f'); for (const x of [-26, -14, 8, 19]) rr(x, 18, 8, 22, 3, '#656f7d'); el(-4, 10, 29, 15, '#8a95a4');
-      el(24, -6, 18, 16, '#8a95a4'); po([12, -16, 13, -36, 25, -21], '#77818f'); po([26, -21, 36, -34, 38, -14], '#77818f'); pa('M30 -8 L49 0 Q46 8 30 7 Z', '#c9d1da'); el(47, 0, 3, 3, INK, 0); el(27, -8, 3, 3.4, '#ff5c4d', 1); po([36, 5, 39, 12, 42, 4], '#fff', 1.2);
-    },
-    orc() {
-      rr(-17, 32, 13, 14, 4, '#4c3425'); rr(4, 32, 13, 14, 4, '#4c3425'); pa('M-25 6 Q0 -6 25 6 L27 37 L-27 37 Z', '#7b5a3c'); el(0, -14, 20, 18, '#5d8a5a'); eyes(0, -17, 8, '#ffd84a', 3.4); eyes(0, -17, 8, INK, 1.6); pa('M-11 -5 Q0 -9 11 -5', null, 2.5); po([-11, -4, -9, -15, -5, -5], '#fff', 1.8); po([11, -4, 9, -15, 5, -5], '#fff', 1.8); rr(-19, -33, 38, 9, 4, STEEL2);
-      for (const x of [-34, -17, 0, 17]) { rr(x, 6, 17, 36, 6, '#a87345'); el(x + 8.5, 11, 5, 3, '#d8a873', 1.5); } rr(-36, 24, 72, 6, 2, STEEL2, 2.5);
-    },
-    shaman() { bar(30, 44, 30, -4, WOOD, 4); el(30, -10, 8, 8, '#8ff08a'); rr(-14, 0, 28, 42, 12, '#f4e3c4'); eyes(0, 14, 6); pa('M-5 23 Q0 27 5 23', null, 2.2); pa('M-38 4 Q-38 -40 0 -42 Q38 -40 38 4 Q0 14 -38 4 Z', '#c04a6d'); el(-17, -14, 7, 6, '#fff3df', 1.5); el(9, -26, 7, 5, '#fff3df', 1.5); el(21, -6, 6, 5, '#fff3df', 1.5); },
-    sapling() { for (const s of [-1, 1]) po([s * 8, 34, s * 24, 44, s * 4, 42], '#6d4a30'); rr(-14, -4, 28, 44, 11, '#8a6040'); eyes(0, 12, 6, '#ff6b4a', 3.2); pa('M-6 25 Q0 20 6 25', null, 2.5); bar(0, -5, 0, -20, '#6d4a30', 4); pa('M0 -20 Q-30 -18 -30 -40 Q-6 -42 0 -20 Z', '#6b8f3a'); pa('M0 -20 Q30 -14 34 -36 Q10 -44 0 -20 Z', '#84a848'); },
-    boar() {
-      for (const x of [-34, -20, 10, 24]) rr(x, 20, 11, 23, 4, '#4a2f22'); el(-4, 4, 40, 27, '#7a4d35'); pa('M-38 -10 Q-10 -40 22 -21 L12 -10 Q-10 -24 -32 -2 Z', '#3b241a');
-      pa('M-30 -10 Q-8 -24 12 -14 L12 14 Q-10 20 -30 12 Z', STEEL2); for (const x of [-22, -9, 4]) el(x, 0, 3, 3, GOLD, 1.5); el(27, 8, 20, 19, '#8d5b40'); po([14, -7, 16, -24, 27, -10], '#7a4d35'); el(43, 13, 7, 9, '#d79a84'); el(43, 11, 1.8, 2.2, INK, 0); el(43, 17, 1.8, 2.2, INK, 0); el(28, 3, 3.5, 4, '#ff5c4d', 1.5); pa('M30 21 Q38 27 42 6 Q48 27 34 31 Z', '#fff6e2', 2.5);
-    },
-    treant() {
-      for (const s of [-1, 1]) { pa(`M${s * 14} 30 Q${s * 34} 32 ${s * 44} 46 L${s * 4} 44 Z`, '#5a3c28'); pa(`M${s * 14} 0 Q${s * 38} 2 ${s * 46} -18 Q${s * 44} 16 ${s * 16} 16 Z`, '#5a3c28'); }
-      pa('M-21 -16 Q-15 12 -24 45 L24 45 Q15 12 21 -16 Z', '#7a5236'); for (const [x, y, r, k] of [[-27, -24, 18, '#4c6b2c'], [27, -24, 18, '#4c6b2c'], [0, -33, 21, '#5f8236'], [-12, -20, 14, '#6f9440'], [14, -19, 14, '#557630']]) el(x, y, r, r * 0.85, k);
-      po([-16, 0, -3, 6, -14, 10], '#ff9a2e', 2); po([16, 0, 3, 6, 14, 10], '#ff9a2e', 2); po([-13, 22, -7, 18, -3, 23, 2, 18, 7, 23, 13, 19, 9, 34, -9, 34], '#2b1a14', 0); po([-9, 24, -5, 24, -7, 29], '#ff9a2e', 0); po([4, 24, 8, 24, 6, 29], '#ff9a2e', 0);
-    },
-    life() { pa('M0 44 Q-42 22 -38 -30 Q-18 -28 0 -42 Q18 -28 38 -30 Q42 22 0 44 Z', '#d2433f', 6); pa('M0 -26 L7 -8 L26 -8 L11 4 L17 23 L0 12 L-17 23 L-11 4 L-26 -8 L-7 -8 Z', GOLD, 3); }
+    goblin: [32, f => { const b = f === 1 ? 1 : 0; legs(f, '#4d7a30'); torso('#94602f', b); goblin(b); if (f === 2) put(WOOD, T(20, 18, 30, 13, 32, 18, 21, 21)); else put(WOOD, T(23, 20 + b, 25, 9 + b, 30, 9 + b, 26, 21 + b)); put(GOB, R(21, 18 + b, 3, 3)); }],
+    thief: [32, f => { const b = f === 1 ? 1 : 0; put('#cf9f55', E(7, 18 + b, 6.5, 7)); put('#cf9f55', R(5, 8 + b, 5, 4)); put(GOLD, E(6.5, 18 + b, 2, 2)); legs(f, '#3b2a45'); torso('#5d4b75', b); goblin(b, '#8fbc58'); put('#5d4b75', (i, j) => E(16, 9 + b, 7.4, 7)(i, j) && j <= 8 + b); put('#5d4b75', R(14, 14 + b, 9, 3)); }],
+    slinger: [32, f => { const b = f === 1 ? 1 : 0; legs(f, '#4d7a30'); torso('#a83f3c', b); goblin(b); put(RED, T(9, 9 + b, 23, 8 + b, 20, 3 + b, 12, 2 + b, 5, 5 + b)); bow(25, 19 + b, f); }],
+    wolf: [32, f => {
+      const a = f === 1 ? 2 : 0, C = '#8593a8', D = '#66748a'; put(D, T(7, 17, 1, 9, 1, 16, 5, 21)); for (const [x, o] of [[6, a], [10, -a], [18, a], [21, -a]]) put(D, R(x + o, 22, 3, 8));
+      put(C, E(13.5, 19.5, 9.5, 5)); put(D, T(5, 16, 12, 13, 22, 14, 14, 18)); const q = f === 2 ? 2 : 0; put(C, E(21 + q, 14, 6, 5)); put(D, T(17 + q, 11, 17 + q, 4, 21 + q, 9)); put(D, T(22 + q, 9, 24 + q, 4, 26 + q, 11)); put('#c8d2de', T(24 + q, 13, 31, 15, 30, 18, 24 + q, 19)); dot(30, 15, INK); dot(23 + q, 13, '#ff5a48', 2); if (f === 2) { put(INK, R(26, 19, 4, 1), true); dot(28, 19, WHITE); } else dot(27, 18, WHITE);
+    }],
+    orc: [40, f => {
+      const b = f === 1 ? 1 : 0, C = '#5e8f62'; put('#4a3326', R(11 + b, 32, 6, 6)); put('#4a3326', R(22 - b, 32, 6, 6)); put('#85603f', T(8, 17 + b, 29, 17 + b, 31, 34, 7, 34)); put(C, E(10, 23 + b, 4, 6));
+      put(C, E(19, 11 + b, 8.5, 7.6)); put(DSTEEL, (i, j) => E(19, 9 + b, 9.4, 7.6)(i, j) && j <= 6 + b); put('#ffd84a', R(19, 9 + b, 3, 2), true); put('#ffd84a', R(24, 9 + b, 3, 2), true); dot(21, 9 + b, INK, 2); dot(26, 9 + b, INK, 2); put(INK, R(18, 15 + b, 9, 1), true); dot(19, 13 + b, WHITE, 3); dot(25, 13 + b, WHITE, 3);
+      const x = f === 2 ? 24 : 21; for (let k = 0; k < 3; k++) { put('#a87040', R(x + k * 5, 16 + b, 5, 20)); put('#e0b078', R(x + 1 + k * 5, 17 + b, 3, 2), true); } put(DSTEEL, R(x, 22 + b, 15, 2)); put(DSTEEL, R(x, 31 + b, 15, 2));
+    }],
+    shaman: [32, f => { const b = f === 1 ? 1 : 0; put(WOOD, L(27, 12 + b, 27, 30)); put(f === 2 ? '#e2ffd8' : '#7fe884', E(27, 9 + b, f === 2 ? 4 : 2.6, f === 2 ? 4 : 2.6)); put('#f0ddb8', T(9, 13 + b, 22, 13 + b, 23, 30, 8, 30)); dot(16, 19 + b, INK, 2); dot(20, 19 + b, INK, 2); put(INK, R(17, 23 + b, 3, 1), true); put('#c4456e', (i, j) => E(15.5, 14 + b, 13, 12)(i, j) && j <= 14 + b); for (const [x, y, r] of [[8, 10, 2.2], [17, 6, 2.4], [23, 11, 1.8]]) put('#fff3df', E(x, y + b, r, r * 0.85)); }],
+    sapling: [32, f => { const b = f === 1 ? 1 : 0; put('#7a5236', T(9, 27, 4, 31, 14, 30)); put('#7a5236', T(22, 27, 27, 31, 17, 30)); put('#96683f', T(10, 14 + b, 21, 14 + b, 22, 30, 9, 30)); dot(16, 19 + b, '#ff6b3a', 3); dot(20, 19 + b, '#ff6b3a', 3); put(INK, R(16, 25 + b, 4, 1), true); put('#7a5236', R(15, 9 + b, 2, 5)); put('#6f9c38', T(15, 11 + b, 4, 9 + b, 3, 2 + b, 13, 4 + b)); put('#8cba48', T(17, 10 + b, 28, 7 + b, 29, 0 + b, 19, 3 + b)); if (f === 2) put('#7a5236', L(22, 20, 30, 18, 2)); }],
+    boar: [56, f => {
+      const a = f === 1 ? 2 : 0, q = f === 2 ? 3 : 0, C = '#8a563a', M = '#3f2620'; for (const [x, o] of [[8, a], [15, -a], [29, a], [36, -a]]) put('#5b3829', R(x + o, 40, 6, 14));
+      put(C, E(23, 32, 20, 13)); put(M, T(3, 28, 8, 17, 14, 19, 17, 13, 23, 16, 28, 12, 33, 17, 39, 16, 38, 25, 20, 23)); put(M, L(2, 28, 1, 35, 2));
+      put(DSTEEL, T(9, 24, 31, 23, 33, 38, 11, 39)); put(GOLD, R(10, 25, 22, 1), true); for (const x of [14, 21, 28]) put(GOLD, E(x, 32, 1.6, 1.6)); put(C, E(41 + q, 32, 10, 10)); put(C, T(34 + q, 24, 34 + q, 16, 41 + q, 23)); put('#d99a84', E(50 + q, 36, 3.4, 4.4)); dot(50 + q, 34, INK, 2); dot(50 + q, 37, INK, 2);
+      put('#ff5a48', R(42 + q, 28, 3, 3), true); dot(44 + q, 29, INK, 2); put(M, L(40 + q, 26, 46 + q, 28), true); put(WHITE, T(42 + q, 42, 49 + q, 43, 53 + q, 33, 52 + q, 45, 45 + q, 47));
+    }],
+    treant: [72, f => {
+      const b = f === 1 ? 1 : 0, C = '#83583a', D = '#654029';
+      put(D, T(26, 58, 8, 63, 4, 70, 32, 69)); put(D, T(46, 58, 64, 63, 68, 70, 40, 69)); put(D, T(25, 34 + b, 12, 38 + b, 4, 28 + b, 2, 32 + b, 9, 46 + b, 26, 45 + b));
+      if (f === 2) put(D, T(47, 36, 60, 38, 71, 44, 70, 50, 58, 47, 47, 46)); else put(D, T(47, 34 + b, 60, 38 + b, 68, 26 + b, 70, 30 + b, 64, 46 + b, 46, 45 + b));
+      put(C, T(24, 26 + b, 48, 26 + b, 47, 48, 52, 69, 21, 69, 26, 48)); for (const [x, y, h] of [[28, 50, 12], [44, 54, 10], [35, 58, 8]]) put(dark(C), R(x, y, 1, h), true);
+      for (const [x, y, r, k] of [[14, 20, 11, '#3f6b2b'], [58, 20, 11, '#3f6b2b'], [27, 13, 13, '#55862f'], [46, 13, 13, '#4b7a2d'], [36, 20, 11, '#6a9c39'], [20, 25, 7, '#6a9c39'], [53, 25, 7, '#55862f']]) put(k, E(x, y + b, r, r * 0.86));
+      for (const [x, y] of [[24, 8], [41, 7], [12, 17], [56, 16], [34, 15]]) put('#93c04e', R(x, y + b, 3, 1), true);
+      put('#ff9a2e', T(31, 35 + b, 39, 39 + b, 32, 41 + b)); put('#ff9a2e', T(50, 34 + b, 43, 39 + b, 49, 41 + b)); dot(35, 38 + b, '#fff3a0', 2); dot(46, 38 + b, '#fff3a0', 2);
+      put(INK, T(30, 47 + b, 34, 45 + b, 38, 48 + b, 42, 45 + b, 46, 48 + b, 49, 46 + b, 46, 56 + b, 34, 56 + b), true); for (const x of [34, 40, 45]) put('#ffb84d', R(x, 49 + b, 2, 3), true);
+    }],
+    life: [16, () => { put(RED, T(1, 2, 5, 2, 8, 0, 11, 2, 15, 2, 15, 9, 8, 16, 1, 9)); put(GOLD, R(7, 4, 2, 7), true); put(GOLD, R(4, 6, 8, 2), true); }],
+    crown: [32, () => { put(GOLD, T(3, 25, 1, 9, 10, 16, 16, 5, 22, 16, 31, 9, 29, 25)); put(GOLD, R(4, 24, 24, 4)); for (const [x, y] of [[2, 8], [16, 5], [30, 8]]) put('#ffe27a', E(x, y, 1.8, 1.8)); put(RED, E(16, 20, 2, 2)); put('#3fa05c', E(9, 21, 1.5, 1.5)); put('#3fa05c', E(23, 21, 1.5, 1.5)); }],
+    // 背景用
+    pine: [40, () => { put('#5c3b2a', R(18, 32, 5, 8)); put('#1f5136', T(20, 10, 37, 34, 3, 34)); put('#286540', T(20, 5, 33, 24, 7, 24)); put('#347a48', T(20, 0, 29, 15, 11, 15)); }],
+    bush: [24, () => { put('#286540', E(8, 16, 7, 6)); put('#286540', E(17, 17, 6, 5)); put('#347a48', E(12, 13, 7, 6)); dot(9, 12, '#e8586a'); dot(15, 15, '#e8586a'); }],
+    rock: [16, () => { put('#8b8d94', T(1, 15, 3, 7, 8, 4, 13, 7, 15, 15)); }]
   };
-  G.Figures = { has: k => !!FIG[k], draw(ctx, key) { c = ctx; c.lineJoin = 'round'; c.lineCap = 'round'; FIG[key](); } };
+
+  G.Figures = {
+    has: k => !!FIG[k], size: k => FIG[k][0],
+    make(key, f) {
+      N = FIG[key][0]; g = new Array(N * N).fill(null); FIG[key][1](f || 0);
+      const out = g.slice();
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (!g[j * N + i] && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => i + a >= 0 && j + b >= 0 && i + a < N && j + b < N && g[(j + b) * N + i + a])) out[j * N + i] = INK;
+      const t = document.createElement('canvas'); t.width = t.height = N; const c = t.getContext('2d');
+      out.forEach((h, k) => { if (h) { c.fillStyle = h; c.fillRect(k % N, Math.floor(k / N), 1, 1); } });
+      return t;
+    }
+  };
 })();
