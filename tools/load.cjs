@@ -1,7 +1,7 @@
 // ゲーム本体のルールを、画面なしで読み込む
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const root = path.join(__dirname, '..');
-for (const f of ['data/config.js', 'data/units.js', 'data/traits.js', 'data/enemies.js', 'data/waves.js', 'data/items.js', 'data/cores.js', 'data/growth.js', 'data/tree.js', 'js/run.js', 'js/battle.js'])
+for (const f of ['data/config.js', 'data/units.js', 'data/traits.js', 'data/enemies.js', 'data/waves.js', 'data/items.js', 'data/cores.js', 'data/growth.js', 'data/mystic.js', 'data/tree.js', 'js/run.js', 'js/battle.js'])
   vm.runInThisContext(fs.readFileSync(path.join(root, f), 'utf8'), { filename: f });
 
 // 普通の人くらいの判断をする自動プレイ
@@ -23,7 +23,7 @@ function arrange(run) {
 // 昇格先は、回復役がいなければ回復、あとは好みで(ランごとに決まる)
 function promoteAll(run) {
   for (const u of run.units) while (R.canPromote(u)) {
-    const n = DATA.units[u.id].next, has = run.units.some(x => ['healer', 'bishop'].includes(x.id));
+    const o = R.promoteOptions(run, u), n = o.map(x => x.id), has = run.units.some(x => ['healer', 'bishop'].includes(x.id));
     R.promote(run, u.uid, n.includes('healer') && !has ? 'healer' : n[(run.seed + u.uid) % n.length]);
   }
 }
@@ -39,6 +39,15 @@ function feed(run, keep) {
     promoteAll(run); arrange(run);
   }
 }
+const WANT = ['crown', 'heart', 'plume', 'star', 'aegis', 'storm', 'string', 'fang', 'sigil', 'chisel', 'venom', 'horn', 'hammer', 'fist', 'coat', 'ring', 'herb', 'wedge', 'buckler', 'amulet', 'spike', 'tower'];
+function mystic(run) {
+  for (let guard = 0; guard < 12; guard++) {
+    const c = run.gearShop.map((s, i) => [WANT.indexOf(s.id), i]).filter(x => x[0] >= 0 && !run.gearShop[x[1]].sold).sort((a, b) => a[0] - b[0])[0]; if (!c) break;
+    if (run.drops < DATA.gear[run.gearShop[c[1]].id].cost) break; if (R.gearBlock(run, c[1])) { const w = run.gear.slice().sort((a, b) => WANT.indexOf(b.id) - WANT.indexOf(a.id))[0]; if (WANT.indexOf(w.id) <= c[0]) break; R.sellGear(run, w.id); } if (R.buyGear(run, c[1])) break;
+  }
+  run.wish.forEach((w, i) => { if (w.state === 'done' && !R.claimWish(run, i) && run.wishPick) R.takeWish(run, run.wishPick.map((u, k) => [score(u), k]).sort((a, b) => b[0] - a[0])[0][1]); });
+  if (run.merc && run.gold >= 500 && R.bench(run).length < R.maxBench(run)) { const h = R.mercs(run); R.hire(run, h.map((u, k) => [score(u), k]).sort((a, b) => b[0] - a[0])[0][1]); }
+}
 function shop(run) {
   if (run.shop.core && run.gold >= R.corePrice(run) + 100) R.buyCore(run);
   const good = ['seal', 'feast', 'tome', 'mirror', 'ward', 'trap', 'book', 'power', 'life', 'speed', 'stone', 'plate', 'whistle', 'hammer', 'barrel', 'banner'];
@@ -49,12 +58,15 @@ function shop(run) {
   });
 }
 function prepare(run) {
+  if (run.door) R.takeDoor(run, 0);
   if (run.corePick) { const w = ['sage', 'forge', 'wall', 'mentor', 'drum', 'dice', 'leaf', 'twin', 'bell', 'chalice', 'hunt', 'oil', 'laugh', 'vault']; R.takeCore(run, w.find(id => run.corePick.includes(id)) || run.corePick[0]); }
   while (!R.spinBlock(run) && R.spinCost(run) <= 200 + run.wave * 3) {
     R.spin(run);
     let o; while ((o = R.nudgeOptions(run).sort((a, b) => b.hits.length - a.hits.length)[0])) if (!R.nudge(run, o.reel, o.dir)) break;
+    let bo; const cnt = s => run.grid.flatMap(c => c.slice(1, 4)).filter(x => x === s).length; while ((bo = R.blastOptions(run).filter(s => s !== 'wild').sort((a, b) => cnt(a) - cnt(b))[0])) if (!R.blast(run, bo)) break;
     feed(run, 2);
   }
+  mystic(run);
   shop(run); feed(run, 0); arrange(run);
 }
 
@@ -75,7 +87,7 @@ function campaign(seed, maxRuns, log) {
   let runs = 0; const fails = {};
   while (runs < maxRuns && order.some(o => !R.cleared(meta, ...o))) {
     const can = order.filter(o => R.open(meta, ...o) && !R.cleared(meta, ...o)).sort((a, b) => (fails[a.join('')] || 0) - (fails[b.join('')] || 0)), [stage, mode] = can[0], k = stage + mode;
-    runs++; const run = playRun(seed * 1000 + runs, { stage, mode, skills: meta.skills }, (r, b, res) => { if (!res.win) return; const f = res.wave > (meta.best[k] || 0); meta.crystal += R.crystalsFor(r, res.wave, f); if (f) meta.best[k] = res.wave; });
+    runs++; const run = playRun(seed * 1000 + runs, { stage, mode, skills: meta.skills }, (r, b, res) => { if (!res.win) return; const f = res.wave > (meta.best[k] || 0); meta.crystal += R.crystalsFor(r, res.wave, f); if (f) meta.best[k] = res.wave; }); R.settle(meta, run);
     if (run.over !== 'clear') fails[k] = (fails[k] || 0) + 1; if (log) log(runs, k, run, meta);
     for (;;) { const id = Object.keys(DATA.tree).filter(x => !R.skillBlock(meta, x)).sort((a, b) => DATA.tree[a].cost - DATA.tree[b].cost)[0]; if (!id) break; R.buySkill(meta, id); }
   }

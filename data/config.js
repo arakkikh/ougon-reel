@@ -20,6 +20,8 @@ DATA.config = {
   shopSlots: 3,          // ショップに並ぶ道具の数
   corePrice: 360,        // ショップのコアの値段
   rerollPrice: 40,       // ショップを並べ替える料金(使うたび同じだけ上がる)
+  mercPrice: 200,        // 傭兵を雇う料金
+  drops: { normal: 1, strong: 4, boss: 6 }, // 勝ったときの星の雫
   trialGold: 9999,       // お試しモードの所持金
   // ウェーブごとの敵の伸び。(1 + step×(ウェーブ-1)) の pow 乗
   enemyHp: { step: 0.30, pow: 2.0 },

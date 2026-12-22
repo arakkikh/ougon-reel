@@ -44,27 +44,33 @@ G.Battle = {
   create(units, wave, seed, run) {
     const c = DATA.config, w = G.Run.wave(run), use = run.next || {}, st = G.Run.stage(run), md = G.Run.mode(run), plus = k => G.Run.bonus(run, k), late = Math.min(1, (wave - 1) / 29);
     const b = { t: 0, wave, type: w.type, r: G.rng(seed), list: [], queue: [], passed: 0,
-      kills: 0, total: 0, result: null, events: [], nextId: 1, wipedAt: null };
+      kills: 0, falls: 0, deaths: 0, fallen: [], total: 0, result: null, events: [], nextId: 1, wipedAt: null };
     b.hpK = G.Battle.growth(c.enemyHp, wave) * (use.barrel ? 0.88 : 1) * st.power[0] * md.power * Math.pow(st.power[2] * md.late, late);
     b.atkK = G.Battle.growth(c.enemyAtk, wave) * st.power[1] * md.power * Math.pow(st.power[2] * md.late, late * 0.5);
+    const h = b.host = DATA.hosts[run.host] || {}; b.hpK *= h.hp || 1; b.atkK *= h.atk || 1; b.foeRate = h.rate || 1;
     b.foeSpeed = use.trap ? 0.85 : 1; b.bossK = 1 + plus('boss'); b.team = {};
-    for (const k of ['thorns', 'lifesteal', 'startShield', 'crit', 'execute', 'regen']) if (plus('fx_' + k)) b.team[k] = plus('fx_' + k);
+    for (const k of ['thorns', 'lifesteal', 'startShield', 'crit', 'execute', 'regen', 'poison', 'stun', 'sunder', 'chain', 'tough', 'volley', 'revive', 'meteor']) if (plus('fx_' + k)) b.team[k] = plus('fx_' + k);
     if (use.ward) b.team.startShield = (b.team.startShield || 0) + 0.2;
-    const f = b.fac = { def: 0, atk: 0, rate: 0, heal: 0, regen: 0, area: 0, areaDmg: 0 };
+    const f = b.fac = { def: 0, atk: 0, rate: 0, heal: 0, regen: 0, area: 0, areaDmg: 0, death: 0, gear: 0, proc: 0, magic: 0, grudge: 0, miracle: 0 };
     for (const x of G.Battle.factions(units)) if (x.step) for (const k in x.step.fx) f[k] += x.step.fx[k];
     for (const u of units) f.def += (DATA.units[u.id].skill.aura || {}).def || 0;
+    b.procK = (1 + f.proc) * (h.proc || 1); b.awe = 0;
     for (const u of units) {
+      const tr = G.Run.traitFx(u), mk = G.Run.markFx(u); for (const k in mk) tr[k] = (tr[k] || 0) + mk[k]; b.awe = Math.min(0.5, b.awe + (tr.awe || 0));
       const d = DATA.units[u.id], s = G.Run.stats(u, run), p = G.Battle.cell(u.pos);
-      G.Battle.join(b, { uid: u.uid, key: u.id, x: p.x, y: p.y, size: 9, hp: s.hp, atk: s.atk, def: s.def, rate: s.rate, range: G.Battle.range(u, run), speed: d.speed * (1 + plus('move')), S: G.Battle.skill(u), wake: G.Run.awakened(u).length, trait: DATA.traits[u.trait].fx, haste: use.banner ? 10 : 0 });
+      G.Battle.join(b, { uid: u.uid, key: u.id, x: p.x, y: p.y, size: 9, hp: s.hp, atk: s.atk * (w.type === 'normal' ? 1 : 1 + (tr.bigAtk || 0)), def: s.def, rate: s.rate, range: G.Battle.range(u, run), speed: d.speed * (1 + plus('move') + (tr.movePct || 0)), S: G.Battle.skill(u), wake: G.Run.awakened(u).length, trait: tr, haste: Math.max(use.banner ? 10 : 0, tr.startHaste || 0) });
     }
     for (const [id, n, at, gap, k] of w.groups) for (let i = 0; i < n; i++) b.queue.push({ id, at: at + i * gap, k: k || 1 });
     // エンドレスの奥では、特殊効果を持つ精鋭が混ざる
-    const small = b.queue.filter(q => DATA.enemies[q.id].size <= 14 && q.id !== 'thief'); for (let i = 0; i < Math.min(4, Math.floor((wave - c.eliteFrom) / 20) + 1) && small.length && wave >= c.eliteFrom; i++) { const q = small.splice(b.r.int(small.length), 1)[0]; q.elite = b.r.pick(['lifesteal', 'thorns', 'startShield', 'regen', 'revive', 'slow']); q.k = 2; }
+    const small = b.queue.filter(q => DATA.enemies[q.id].size <= 14 && q.id !== 'thief'); for (let i = 0; i < Math.min(4, Math.floor((wave - c.eliteFrom) / 20) + 1) && small.length && wave >= c.eliteFrom; i++) { const q = small.splice(b.r.int(small.length), 1)[0]; q.elite = G.Battle.pickTraits(b, 1 + (wave > 80) + (wave > 120)); q.k = 2; }
+    // エンドレスのボスは特性を持つ。100からは50ごとに門番
+    if (run.mode === 'endless' && w.type === 'boss' && wave >= 40) { const n = 1 + (wave >= 70) + (wave >= 100), q = b.queue[0]; q.elite = G.Battle.pickTraits(b, n); q.k *= (1 + 0.25 * n) * (wave >= 100 && wave % 50 === 0 ? 1.5 : 1); }
     b.queue.sort((a, z) => a.at - z.at);
     b.total = b.queue.length;
     return b;
   },
 
+  pickTraits(b, n) { const all = Object.keys(DATA.foeTraits), out = []; while (out.length < n) out.push(all.splice(b.r.int(all.length), 1)[0]); return out; },
   // 味方を戦場に加える
   join(b, o) {
     const S = o.S || {}, f = b.fac, fx = Object.assign({}, o.trait);
@@ -73,27 +79,36 @@ G.Battle = {
     if (f.regen) fx.regen = (fx.regen || 0) + f.regen;
     b.list.push({ id: b.nextId++, side: 'u', uid: o.uid, owner: o.owner || null, wake: o.wake || 0, key: o.key, x: o.x, y: o.y, hx: o.x, hy: o.y, size: o.size, hp: o.hp, max: o.hp,
       atk: o.atk * (1 + f.atk), def: o.def + f.def, rate: o.rate * (1 + f.rate), range: o.range, speed: o.speed, S, fx, shield: Math.round(o.hp * (fx.startShield || 0)),
-      cd: 0.4, n: 0, haste: o.haste || 0, slow: 0, tm: G.Battle.timers(S), charged: !!S.charge, combo: 0, revived: false, dealt: 0 });
+      cd: 0.4, n: 0, haste: o.haste || 0, slow: 0, tm: G.Battle.timers(S), charged: !!S.charge, hits: 0, combo: 0, revived: false, dealt: 0 });
   },
   timers(S) { const t = {}; for (const [k, at] of [['guard', 3], ['spawn', 1.5], ['song', 3], ['call', 6]]) if (S[k]) t[k] = at; if (S.charge) t.charge = S.charge.every; return t; },
 
   spawn(b, id, x, y, k, elite) {
-    const d = DATA.enemies[id], hp = Math.round(d.hp * b.hpK * (k || 1)), fx = elite ? Object.assign({}, d.fx, { [elite]: { lifesteal: 0.3, thorns: 0.15, startShield: 0.5, regen: 0.02, revive: 0.5, slow: 2 }[elite] }) : d.fx || {}, S = d.skill || {};
+    const d = DATA.enemies[id], hp = Math.round(d.hp * b.hpK * (k || 1)), fx = Object.assign({}, d.fx), S = d.skill || {}; for (const t of elite || []) fx[t] = (fx[t] || 0) + DATA.foeTraits[t].v;
     b.list.push({ id: b.nextId++, key: id, side: 'e', x, y, hx: x, size: d.size, hp, max: hp, atk: d.atk * b.atkK,
-      def: d.def, rate: d.rate, range: d.range, speed: d.speed * b.foeSpeed, S, ai: d.ai, fx, elite: !!elite, charged: false, shield: Math.round(hp * (fx.startShield || 0)), cd: 0.5, n: 0, haste: 0, slow: 0, tm: G.Battle.timers(S) });
+      def: d.def, rate: d.rate * b.foeRate, range: d.range, speed: d.speed * b.foeSpeed, S, ai: d.ai, fx, hits: 0, elite: elite ? elite.map(t => DATA.foeTraits[t].name).join('・') : null, charged: false, shield: Math.round(hp * (fx.startShield || 0)), cd: 0.5, n: 0, haste: 0, slow: 0, tm: G.Battle.timers(S) });
   },
 
+  // kind が proc(刻印などの追加) dot(毒) thorns(反射) のときは、さらに効果を呼ばない
   hurt(b, from, to, raw, kind, magic) {
     if (to.hp <= 0) return;
-    let k = 1, crit = false;
-    if (from.side === 'u') {
-      if (from.fx.execute && to.hp / to.max <= 0.3) k *= 1 + from.fx.execute;
-      if (from.fx.opener && to.hp >= to.max) k *= 1 + from.fx.opener;
-      if (to.size > 14) k *= b.bossK;
-      if (from.fx.crit && b.r.next() < from.fx.crit) { k *= 2; crit = true; }
+    let k = 1, crit = false; const extra = kind === 'proc' || kind === 'dot' || kind === 'thorns', fx = from.fx, ally = from.side === 'u', half = from.hp / from.max >= 0.5;
+    if (fx.execute && to.hp / to.max <= 0.3) k *= 1 + fx.execute;
+    if (fx.opener && to.hp >= to.max) k *= 1 + fx.opener;
+    if (fx.fury) k *= 1 + fx.fury * Math.min(10, from.hits);
+    if (fx.adapt && half) k *= 1 + fx.adapt;
+    if (from.weak > 0) k *= 1 - from.weakV;
+    if (to.sunder > 0) k *= 1 + to.sunderV;
+    if (to.fx.tough) k *= 1 - Math.min(0.6, to.fx.tough);
+    if (to.fx.adapt && to.hp / to.max < 0.5) k *= 1 - to.fx.adapt;
+    if (fx.crit && b.r.next() < fx.crit) { k *= 2; crit = true; }
+    if (ally) {
+      if (to.size > 14) k *= b.bossK + (fx.bane || 0);
+      k *= 1 + b.fac.death * Math.min(10, b.falls); if (magic) k *= 1 + b.fac.magic; if (extra && kind !== 'thorns') k *= b.procK; k *= from.range > 25 ? b.host.far || 1 : b.host.near || 1;
     } else {
       if (b.t > DATA.config.rageStart) k *= 1 + (b.t - DATA.config.rageStart) * 0.05;
       if (to.S.duel && to.S.duel.resist && to.foe === from.id) k *= 1 - to.S.duel.resist;
+      k *= 1 - b.awe; if (b.fac.grudge && !extra) { from.sunder = 4; from.sunderV = Math.max(from.sunderV || 0, b.fac.grudge); }
     }
     const dmg = Math.max(1, Math.round(raw * k * 100 / (100 + (magic ? 0 : to.def))));
     b.events.push({ k: 'hit', kind, from: from.id, x: to.x, y: to.y, fx: from.x, fy: from.y, n: dmg, crit, side: to.side });
@@ -101,24 +116,44 @@ G.Battle = {
     to.shield -= block;
     const real = Math.min(to.hp, dmg - block);
     to.hp -= real;
-    if (from.side === 'u') {
-      (from.owner || from).dealt += real;
-      if (from.fx.lifesteal && real) G.Battle.heal(b, from, real * from.fx.lifesteal, true);
+    if (ally) (from.owner || from).dealt += real;
+    if (fx.lifesteal && real && from.hp > 0) G.Battle.heal(b, from, real * fx.lifesteal, true);
+    if (!extra) {
+      if (fx.slow) to.slow = Math.max(to.slow, fx.slow);
+      if (fx.sunder) { to.sunderV = to.sunder > 0 ? Math.max(to.sunderV, fx.sunder) : fx.sunder; to.sunder = 4; }
+      if (fx.weaken) { to.weakV = to.weak > 0 ? Math.max(to.weakV, fx.weaken) : fx.weaken; to.weak = 4; }
+      if (fx.poison && (!to.dot || to.dot.n <= from.atk * fx.poison)) to.dot = { from, n: from.atk * fx.poison, t: 3, tick: to.dot ? to.dot.tick : 1 };
+      if (to.fx.thorns && from.hp > 0) G.Battle.hurt(b, to, from, dmg * to.fx.thorns, 'thorns');
     }
-    if (from.fx.slow) to.slow = Math.max(to.slow, from.fx.slow);
-    if (to.fx.thorns && from.hp > 0 && kind !== 'thorns') G.Battle.hurt(b, to, from, dmg * to.fx.thorns, 'thorns');
     if (to.hp <= 0) {
       if (to.fx.revive && !to.revived) {
-        to.revived = true; to.hp = Math.round(to.max * to.fx.revive);
+        to.revived = true; to.hp = Math.round(to.max * Math.min(1, to.fx.revive));
         b.events.push({ k: 'revive', x: to.x, y: to.y });
-        return;
+      } else {
+        b.falls++;
+        if (to.side === 'e') { b.kills++; if (from.S.charge && from.S.charge.again) from.charged = true; } else if (to.uid) { b.deaths++; b.fallen.push(to); }
+        if (from.hp > 0) { if (fx.killheal) G.Battle.heal(b, from, from.max * fx.killheal, true); if (fx.killhaste) from.haste = Math.max(from.haste, fx.killhaste); }
+        b.events.push({ k: 'die', id: to.id, key: to.key, side: to.side, x: to.x, y: to.y, size: to.size });
       }
-      if (to.side === 'e') { b.kills++; if (from.S.charge && from.S.charge.again) from.charged = true; }
-      b.events.push({ k: 'die', id: to.id, key: to.key, side: to.side, x: to.x, y: to.y, size: to.size });
     }
+    // 1回の攻撃につき、最初に当たった敵からだけ追加の効果が出る
+    if (!extra && from.proc) { from.proc = false; if (from.hp > 0) G.Battle.procs(b, from, to); }
+  },
+  stun(b, o, t) { if (o.hp <= 0) return; o.stun = Math.max(o.stun || 0, o.size > 14 ? t * 0.35 : t); b.events.push({ k: 'stun', x: o.x, y: o.y }); },
+  // 刻印・宝具・特殊効果の、確率で起きる追加の効果
+  procs(b, a, t) {
+    const fx = a.fx, luck = p => b.r.next() < p, foes = () => b.list.filter(o => o.side !== a.side && o.hp > 0 && o.y > G.Battle.EDGE), far = o => Math.hypot(o.x - t.x, o.y - t.y), hit = (o, m) => G.Battle.hurt(b, a, o, a.atk * m, 'proc', a.S.magic);
+    const ring = (r, col) => b.events.push({ k: 'burst', x: t.x, y: t.y, r, col });
+    if (fx.stun && luck(fx.stun)) G.Battle.stun(b, t, 0.8);
+    if (fx.splash) for (const o of foes()) if (o !== t && far(o) <= 11) hit(o, fx.splash);
+    if (fx.chain && luck(0.3)) { const o = foes().filter(q => q !== t && far(q) <= 30).sort((p, q) => far(p) - far(q))[0]; if (o) { b.events.push({ k: 'bolt', x: t.x, y: t.y, tx: o.x, ty: o.y }); hit(o, fx.chain); } }
+    if (fx.burst && luck(0.2)) { ring(14, '#ff8a2e'); for (const o of foes()) if (far(o) <= 14) hit(o, fx.burst); }
+    if (fx.meteor && luck(0.1)) for (const o of foes().sort((p, q) => far(p) - far(q)).slice(0, 3)) { b.events.push({ k: 'meteor', x: o.x, y: o.y }); hit(o, fx.meteor); }
+    if (fx.quake && luck(0.08)) { ring(36, '#e8b45a'); for (const o of foes()) if (far(o) <= 36) { hit(o, fx.quake); G.Battle.stun(b, o, 0.6); } }
   },
 
   heal(b, u, n, quiet) {
+    if (u.side === 'u') n *= b.host.heal || 1;
     // 長引いた戦闘では回復が弱まり、決着がつくようにする
     if (b.t > DATA.config.rageStart) n *= Math.max(0, 1 - (b.t - DATA.config.rageStart) * 0.04);
     const v = Math.min(u.max - u.hp, Math.round(n));
@@ -146,7 +181,7 @@ G.Battle = {
   gap(a, o) { return Math.hypot(o.x - a.x, o.y - a.y) - (o.size + a.size) * 0.3; },
 
   act(b, a, target, foes, friends) {
-    const S = a.S, ally = a.side === 'u'; a.n++;
+    const S = a.S, ally = a.side === 'u'; a.n++; a.proc = true;
     if (S.heal) {
       const low = friends.filter(o => o.hp > 0 && o.hp / o.max < (o === a ? 0.7 : 0.92) && (!ally || G.Battle.gap(a, o) <= a.range)).sort((x, z) => x.hp / x.max - z.hp / z.max).slice(0, S.heal.n);
       if (low.length) { for (const o of low) G.Battle.heal(b, o, a.atk * S.heal.mul * (ally ? 1 + b.fac.heal : 1)); b.events.push({ k: 'cast', from: a.id }); return true; }
@@ -180,6 +215,7 @@ G.Battle = {
     } else if (S.area && a.n % S.area.every === 0) area(S.area.r, S.area.k, S.smash ? 'smash' : null);
     else if (S.multi) foes.filter(o => o.hp > 0 && G.Battle.gap(a, o) <= a.range).sort((x, z) => G.Battle.gap(a, x) - G.Battle.gap(a, z)).slice(0, S.multi).forEach(o => hit(o, 1));
     else hit(target, 1);
+    a.hits++; if (a.fx.volley && a.n % 3 === 0) G.Battle.hurt(b, a, target, a.atk * a.fx.volley, 'proc', S.magic);
     return true;
   },
 
@@ -219,6 +255,10 @@ G.Battle = {
       a.haste = Math.max(0, a.haste - dt); a.slow = Math.max(0, a.slow - dt);
       const spd = (a.haste > 0 ? 1.35 : 1) * (a.slow > 0 ? 0.6 : 1);
       if (a.fx.regen) { a.rg = (a.rg || 0) + dt; if (a.rg >= 1) { a.rg -= 1; G.Battle.heal(b, a, a.max * a.fx.regen, true); } }
+      if (a.fx.barrier) { a.br = (a.br || 0) + dt; if (a.br >= 6) { a.br -= 6; a.shield = Math.max(a.shield, Math.round(a.max * a.fx.barrier)); b.events.push({ k: 'shield', x: a.x, y: a.y }); } }
+      if (a.weak > 0) a.weak -= dt; if (a.sunder > 0) a.sunder -= dt;
+      if (a.dot) { const q = a.dot; q.t -= dt; q.tick -= dt; if (q.tick <= 0) { q.tick += 1; G.Battle.hurt(b, q.from, a, q.n, 'dot', true); } if (q.t <= 0) a.dot = null; if (a.hp <= 0) continue; }
+      if (a.stun > 0) { a.stun -= dt; continue; }
       for (const k in a.tm) a.tm[k] -= dt;
       G.Battle.timed(b, a, us, es);
 
@@ -263,6 +303,8 @@ G.Battle = {
     }
 
     b.list = b.list.filter(o => o.hp > 0);
+    // 天界の奇跡: 残り1体になったら、一度だけ倒れた全員が戻る
+    if (b.fac.miracle && !b.miracled && b.fallen.length && b.list.filter(o => o.side === 'u' && o.uid).length === 1) { b.miracled = true; for (const o of b.fallen.splice(0)) { o.hp = Math.round(o.max * b.fac.miracle); o.x = o.hx; o.y = o.hy; o.dot = null; o.stun = 0; b.list.push(o); b.events.push({ k: 'revive', x: o.x, y: o.y }); } }
     const liveU = b.list.some(o => o.side === 'u'), liveE = b.list.some(o => o.side === 'e');
     if (!liveU && b.wipedAt === null) { b.wipedAt = b.t; b.events.push({ k: 'wipe' }); }
     if (!liveU) {

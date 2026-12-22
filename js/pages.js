@@ -21,15 +21,21 @@ var G = globalThis.G || (globalThis.G = {});
       return '<button data-a="' + id + '" class="' + (open ? '' : 'lock') + '" style="color:' + DATA.modes[k].color + '">' + DATA.modes[k].name + '<small>' + state + '</small></button>';
     }).join('') + '</div>').join('') + '</div>', acts);
   };
+  // 出撃前に選ぶもの(台と、狙うコア)。次の出撃でも同じものが選ばれている
+  const pref = () => Object.assign({ machine: 'nudge', aim: null }, G.Save.read('pref') || {}), setPref = o => G.Save.write('pref', Object.assign(pref(), o)), total = (m, k) => Object.keys(m.skills).reduce((a, id) => a + (DATA.tree[id].fx[k] || 0), 0);
+  P.aim = done => {
+    const m = G.Save.meta(), ids = DATA.baseCores.concat(Object.keys(DATA.cores).filter(id => total(m, 'core_' + id))), acts = { x: done, none: () => { setPref({ aim: null }); done(); } }; for (const id of ids) acts[id] = () => { setPref({ aim: id }); done(); };
+    page('<div class="title"><h2>狙うコアを選ぶ</h2><span class="st">戦利品に2回に1回は出ます</span><button data-a="none">選ばない</button><button data-a="x">戻る</button></div><div class="left book wideb">' + ids.map(id => '<button data-a="' + id + '" class="' + (pref().aim === id ? 'sel' : '') + '">' + A.html('core_' + id, 32) + '<small class="nm">' + DATA.cores[id].name + '</small><small class="tx">' + DATA.cores[id].text + '</small></button>').join('') + '</div>', acts);
+  };
   P.depart = (st, mode, back, trial) => {
     const s = DATA.stages[st], d = DATA.modes[mode], m = G.Save.meta(), old = !trial && G.Save.run(), best = m.best[st + mode] || 0, run = { stage: st, mode, px: {} }, end = Math.min(30, d.last);
     const ids = [...new Set(s.mix.flat())]; let sum = 0; for (let w = 5; w <= end; w += 5) sum += R.crystalsFor(run, w, false);
-    let sure = false;
+    let sure = false; const w = pref(), again = () => P.depart(st, mode, back, trial), canB = total(m, 'blast'), canA = total(m, 'aim');
     G.UI.modal('<h2>' + s.name + ' <span style="color:' + d.color + '">' + d.name + '</span></h2><div class="rows">' + row('長さ', mode === 'endless' ? '終わりなし(負けるまで)' : '全' + d.last + 'ウェーブ') + row('強敵 / ボス', DATA.enemies[s.strong].name + ' / ' + DATA.enemies[s.boss].name) +
-      row('クリスタル', trial ? 'お試しではもらえません' : mode === 'endless' ? '30まで合計' + sum + '、その先も5つごと' : '全部勝つと' + sum + '(初めて勝つウェーブは2倍)') + row('自分の記録', best ? 'ウェーブ' + best + 'まで突破' : 'まだありません') + '</div><p class="foes">' + ids.map(id => A.html(id, 32)).join('') + '</p>' +
+      row('クリスタル', trial ? 'お試しではもらえません' : mode === 'endless' ? '30まで合計' + sum + '、その先も5つごと' : '全部勝つと' + sum + '(初めて勝つウェーブは2倍)') + row('自分の記録', best ? 'ウェーブ' + best + 'まで突破' : 'まだありません') + '</div>' + (canB || canA ? '<div class="choice">' + (canB ? '<button data-a="m">台: ' + (w.machine === 'blast' ? '爆裂リール' : 'ナッジ') + '</button>' : '') + (canA ? '<button data-a="a">狙うコア: ' + (w.aim && DATA.cores[w.aim] ? DATA.cores[w.aim].name : 'なし') + '</button>' : '') + '</div>' : '') + '<p class="foes">' + ids.map(id => A.html(id, 32)).join('') + '</p>' +
       (old ? '<p class="down">途中の記録(' + DATA.stages[old.stage].name + ' ' + DATA.modes[old.mode].name + ' ウェーブ' + old.wave + ')は消えます。もらったクリスタルは残ります。</p>' : '') +
       '<button class="big main" data-a="go">出撃する</button><button class="big" data-a="x">選び直す</button>', {
-        x: () => P.stages(back, trial), go: b => { if (old && !sure) { sure = true; b.textContent = '記録を消して出撃'; return; } G.UI.fresh({ stage: st, mode, trial: !!trial }); } });
+        m: () => { setPref({ machine: w.machine === 'blast' ? 'nudge' : 'blast' }); again(); }, a: () => P.aim(again), x: () => P.stages(back, trial), go: b => { if (old && !sure) { sure = true; b.textContent = '記録を消して出撃'; return; } G.UI.fresh({ stage: st, mode, trial: !!trial, machine: w.machine, aim: w.aim }); } });
   };
 
   // ---- スキルツリー ----
@@ -52,9 +58,10 @@ var G = globalThis.G || (globalThis.G = {});
   // ---- 図鑑 ----
   // 出会ったものだけ開く。お試しモードでは記録しない
   let seen = null;
-  const load = () => seen || (seen = Object.assign({ unit: {}, enemy: {}, item: {}, core: {}, trait: {} }, G.Save.read('seen') || {}));
+  const load = () => seen || (seen = Object.assign({ unit: {}, enemy: {}, item: {}, core: {}, trait: {}, mark: {}, gear: {}, wish: {} }, G.Save.read('seen') || {}));
   P.mark = (kind, ids) => { if (!G.run || G.run.trial) return; const s = load(); let add = false; for (const id of ids) if (!s[kind][id]) { s[kind][id] = 1; add = true; } if (add) G.Save.write('seen', s); };
-  P.markRun = r => { P.mark('unit', r.units.map(u => u.id)); P.mark('trait', r.units.map(u => u.trait)); P.mark('core', r.cores.concat(r.corePick || [])); };
+  P.markRun = r => { P.mark('unit', r.units.map(u => u.id)); P.mark('trait', r.units.flatMap(R.traitsOf)); P.mark('mark', r.units.flatMap(u => (u.marks || []).map(q => q.id))); P.mark('gear', r.gear.map(g => g.id)); P.mark('core', r.cores.concat(r.corePick || [])); };
+  P.count = m => { const s = load(), t = m.stat = m.stat || {}, n = (k, d) => Object.keys(s[k]).filter(id => DATA[d][id]).length; t.units = n('unit', 'units'); t.foes = n('enemy', 'enemies'); t.cores = n('core', 'cores'); t.gears = n('gear', 'gear'); };
   const foeRange = r => r > 25 ? '離れた所から攻撃' : r ? '近くだけを攻撃' : '攻撃しない', lineOpen = l => Object.keys(load().unit).some(id => DATA.units[id] && DATA.units[id].line === l), facOpen = f => Object.keys(load().unit).some(id => DATA.units[id] && DATA.units[id].faction === f);
   const stats = d => '<div class="rows two">' + row('体力', d.hp) + row('攻撃', d.atk) + row('速さ', d.rate) + row('守り', d.def || 0) + row('攻撃範囲', d.range) + row('移動', d.speed) + '</div>';
   const from = id => { const t = Object.values(DATA.tree).find(x => x.fx[id]); return t ? '<p class="foot">スキルツリー「' + DATA.branches[t.branch].name + '」で解放</p>' : ''; };
@@ -63,16 +70,31 @@ var G = globalThis.G || (globalThis.G = {});
     enemy: { name: '敵', ids: () => Object.keys(DATA.enemies), icon: id => id, title: id => DATA.enemies[id].name, body: id => { const d = DATA.enemies[id], at = DATA.stages.filter(s => s.mix.flat().includes(id) || s.strong === id || s.boss === id).map(s => s.name); return stats(d) + '<p>' + d.text + '</p><p class="foot">' + foeRange(d.range) + (at.length ? ' / 出る場所 ' + at.join('・') : ' / ボスに呼ばれて来る') + '</p>'; } },
     item: { name: '道具', ids: () => Object.keys(DATA.items), icon: id => DATA.items[id].icon, title: id => DATA.items[id].name, body: id => '<p>' + DATA.items[id].text + '</p><p class="st">値段 ' + DATA.items[id].price + 'G</p>' + from('item_' + id) },
     core: { name: 'コア', ids: () => Object.keys(DATA.cores), icon: id => 'core_' + id, title: id => DATA.cores[id].name, body: id => '<p>' + DATA.cores[id].text + '</p>' + from('core_' + id) },
-    trait: { name: '特殊効果', ids: () => Object.keys(DATA.traits), icon: () => 'i_scroll', title: id => DATA.traits[id].name, body: id => '<p>' + DATA.traits[id].text + '</p><p class="foot">召喚された仲間が、必ず1つ持っています。</p>' },
+    trait: { name: '効果', ids: () => Object.keys(DATA.traits), icon: () => 'i_scroll', title: id => DATA.traits[id].name, body: id => '<p>' + DATA.traits[id].text + '</p><p class="foot">召喚された仲間が必ず1つ持ち、昇格のたびに1つ増えます。</p>' },
+    mark: { name: '刻印', ids: () => Object.keys(DATA.marks), icon: id => 'mk_' + id, title: id => DATA.marks[id].name, body: id => { const d = DATA.marks[id]; return '<div class="rows">' + [1, 2, 3, 4, 5].map(lv => row('段階' + lv, R.markText({ id, lv }))).join('') + '</div><p class="foot">' + (d.line === 'jester' ? '道化師の仲間' : '「' + DATA.grades[d.grade].name + '」の' + DATA.lines[d.line].name + '系統') + 'を吸収すると受け継ぐ</p>'; } },
+    gear: { name: '宝具', ids: () => Object.keys(DATA.gear), icon: id => 'gr_' + id, title: id => DATA.gear[id].name, body: id => { const d = DATA.gear[id], q = DATA.rarity[d.rar]; return '<p>' + d.text + '</p><div class="rows">' + row('珍しさ', '<i style="color:' + q.color + '">' + q.name + '</i>') + row('値段', '雫' + d.cost) + row('最大の段階', q.max) + '</div>'; } },
+    wish: { name: '願い石', ids: () => Object.keys(DATA.wishes), icon: id => 'w_' + id, title: id => DATA.wishes[id].name, body: id => '<p>ランク' + DATA.wishes[id].rank + '</p><p>' + DATA.wishes[id].text + '</p>' },
     faction: { name: '陣営', ids: () => Object.keys(DATA.factions), icon: id => Object.keys(DATA.units).find(u => DATA.units[u].faction === id && DATA.units[u].tier === 3), open: facOpen, title: id => DATA.factions[id].name + '陣営', body: id => '<div class="rows">' + DATA.factions[id].steps.map(s => row(s.n + '体', s.text)).join('') + '</div><p class="foot">' + Object.keys(DATA.units).filter(u => DATA.units[u].faction === id).map(u => load().unit[u] ? DATA.units[u].name : '???').join(' / ') + '</p>' },
     awaken: { name: '覚醒', ids: () => Object.keys(DATA.awaken), icon: id => id === 'jester' ? 'doukeshi' : id, open: lineOpen, title: id => DATA.lines[id].name + 'の覚醒', body: id => '<div class="rows">' + DATA.awaken[id].map((a, i) => row('Lv' + DATA.awakenLevels[i], '<i class="st">' + a.name + '</i><br>' + a.text)).join('') + '</div>' }
   };
+  // ---- 実績と記録 ----
+  let cat = '進軍';
+  P.feats = (back, keep) => {
+    const m = G.Save.meta(); P.count(m); if (R.newFeats(m).length) G.Save.write('tree', m); const st = m.stat, F = Object.keys(DATA.feats), cats = [...new Set(F.map(id => DATA.feats[id].cat))], acts = { x: back }, got = F.filter(id => m.feats[id]).length;
+    for (const c of cats.concat('成績')) acts['c_' + c] = () => { cat = c; P.feats(back); };
+    const medal = w => (DATA.medals.filter(q => w >= q[0]).pop() || [])[1];
+    const body = cat === '成績' ? '<div class="left score"><b class="st">エンドレスの点数(上位10回)</b>' + ((m.scores || []).map((s, i) => '<div><span>' + (i + 1) + '位 ' + DATA.stages[s.stage].name + '</span><span>ウェーブ' + s.wave + (medal(s.wave) ? ' ' + medal(s.wave) + 'メダル' : '') + '</span><b>' + s.score + '点</b><small>' + s.day + '</small></div>').join('') || '<p>まだ記録がありません。</p>') +
+      '<b class="st">クリアした編成</b>' + (Object.keys(m.team || {}).map(k => '<div><span>' + DATA.stages[k[0]].name + ' ' + DATA.modes[k.slice(1)].name + '</span><span class="team">' + m.team[k].ids.map(id => A.html(id, 24)).join('') + '</span><b>' + m.team[k].spins + '回転</b></div>').join('') || '<p>まだ記録がありません。</p>') + '</div>'
+      : '<div class="left score">' + F.filter(id => DATA.feats[id].cat === cat).map(id => { const f = DATA.feats[id], n = Math.min(f.n, st[f.key] || 0), ok = m.feats[id]; return '<div class="' + (ok ? 'ok' : '') + '"><span class="ft"><i>' + f.name + '</i><small>' + f.text + '</small></span><b>' + (ok ? '達成' : n + '/' + f.n) + '</b>' + gem(f.crystal) + '</div>'; }).join('') + '</div>';
+    page('<div class="title tabs">' + cats.concat('成績').map(c => '<button data-a="c_' + c + '" class="' + (c === cat ? 'on' : '') + '">' + c + (c === '成績' ? '' : '<small>' + F.filter(id => DATA.feats[id].cat === c && m.feats[id]).length + '/' + F.filter(id => DATA.feats[id].cat === c).length + '</small>') + '</button>').join('') + '<span class="st">達成 ' + got + '/' + F.length + '</span><button data-a="x">戻る</button></div>' + body, acts, keep);
+  };
+
   let kind = 'unit', look = {};
   P.codex = (back, keep) => {
     const K = KINDS[kind], ids = K.ids(), open = id => K.open ? K.open(id) : !!load()[kind][id], sel = look[kind] || ids.find(open) || ids[0], acts = { x: back }, got = k => { const q = KINDS[k]; return q.ids().filter(id => q.open ? q.open(id) : load()[k][id]).length; };
     for (const k in KINDS) acts['k_' + k] = () => { kind = k; P.codex(back); };
     ids.forEach((id, i) => { acts[i] = () => { look[kind] = id; P.codex(back, true); }; });
-    page('<div class="title tabs">' + Object.keys(KINDS).map(k => '<button data-a="k_' + k + '" class="' + (k === kind ? 'on' : '') + '">' + KINDS[k].name + '<small>' + got(k) + '/' + KINDS[k].ids().length + '</small></button>').join('') + '<button data-a="x">戻る</button></div><div class="pane"><div class="left book">' +
+    page('<div class="title tabs many">' + Object.keys(KINDS).map(k => '<button data-a="k_' + k + '" class="' + (k === kind ? 'on' : '') + '">' + KINDS[k].name + '<small>' + got(k) + '/' + KINDS[k].ids().length + '</small></button>').join('') + '<button data-a="x">戻る</button></div><div class="pane"><div class="left book">' +
       ids.map((id, i) => '<button data-a="' + i + '" class="' + (open(id) ? '' : 'far') + (id === sel ? ' sel' : '') + '">' + A.html(K.icon(id), 32) + '<small>' + (open(id) ? K.title(id) : '???') + '</small></button>').join('') + '</div><div class="info">' + (open(sel) ? '<div class="head">' + A.html(K.icon(sel), 48) + '<b>' + K.title(sel) + '</b></div>' + K.body(sel) : '<div class="head"><b>???</b></div><p>まだ出会っていません。</p>' + (kind === 'item' || kind === 'core' ? from(kind + '_' + sel) : '')) + '</div></div>', acts, keep);
   };
 })();

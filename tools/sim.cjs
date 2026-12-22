@@ -12,7 +12,7 @@ if (part === undefined) {
   const skills = {}; for (let k = 0; k < open; k++) { const id = Object.keys(DATA.tree).filter(x => !skills[x] && (!DATA.tree[x].from || skills[DATA.tree[x].from])).sort((a, b) => DATA.tree[a].cost - DATA.tree[b].cost)[0]; if (id) skills[id] = 1; }
   for (let s = i + 1; s <= N; s += P) {
     if (stage === 'campaign') { const log = []; const r = campaign(s, 150, (n, k, run, meta) => { if (run.over === 'clear') log.push([n, k, Object.keys(meta.skills).length]); }); out.push({ runs: r.runs, log, n: Object.keys(r.meta.skills).length }); continue; }
-    let max = 0; const t = {}; let get = 0; const r = playRun(s * 101, { stage: +stage, mode, skills, stop: 80 }, (run, b, res) => { max = Math.max(max, b.t); t[res.wave] = b.t; if (res.win) get += G.Run.crystalsFor(run, res.wave, false); });
+    let max = 0; const t = {}; let get = 0; const r = playRun(s * 101, { stage: +stage, mode, skills, stop: 80, machine: process.env.MACHINE }, (run, b, res) => { max = Math.max(max, b.t); t[res.wave] = b.t; if (res.win) get += G.Run.crystalsFor(run, res.wave, false); });
     out.push({ ok: r.over === 'clear', w: r.wave, max, t, get, lv: G.Run.field(r).reduce((a, u) => Math.max(a, u.lv), 0) });
   }
   process.send(out);

@@ -4,7 +4,7 @@ G.Save = {
   // クリスタル・解放した項目・ステージごとの最高記録
   meta() {
     const m = G.Save.read('tree') || G.Save.moved(), skills = {}; for (const id in m.skills) if (DATA.tree[id]) skills[id] = 1;
-    return { crystal: m.crystal || 0, skills, best: m.best || {} };
+    return Object.assign({}, m, { crystal: m.crystal || 0, skills, best: m.best || {}, stat: m.stat || {}, feats: m.feats || {}, scores: m.scores || [], team: m.team || {} });
   },
   // 前の版の勲章・強化・途中のランを、クリスタルに換えて引き継ぐ(前の版の勲章の記録は残しておく)
   moved() {
@@ -22,6 +22,8 @@ G.Save = {
     // 壊れた保存や、今の版にない仲間が含まれる保存は使わない
     if (!r || r.v !== 4 || r.over || !DATA.stages[r.stage] || !DATA.modes[r.mode] || !Array.isArray(r.units) || !(r.wave >= 1)) return null;
     if (!Array.isArray(r.cores) || !r.shop || !r.next || !r.cores.every(id => DATA.cores[id])) return null;
-    return r.units.every(u => DATA.units[u.id] && DATA.traits[u.trait]) ? r : null;
+    if (!r.units.every(u => DATA.units[u.id] && DATA.traits[u.trait] && (u.more || []).every(t => DATA.traits[t]) && (u.marks || []).every(q => DATA.marks[q.id]))) return null;
+    if (!(r.gear || []).every(g => DATA.gear[g.id]) || !(r.wish || []).every(w => DATA.wishes[w.stone] && DATA.quests[w.q])) return null;
+    return G.Run.fix(r); // 前の版の途中の記録には、新しい項目を足す
   }
 };

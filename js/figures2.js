@@ -57,6 +57,7 @@
   const lance = (col, tip) => f => { put(col, f === 2 ? L(6, 17, 35, 17, 2) : L(4, 19, 33, 9, 2)); if (tip) put(tip, f === 2 ? R(30, 16, 5, 3) : T(30, 7, 35, 7, 32, 12)); put(STEEL, R(15, 15, 3, 3)); };
   const axe = (big, col) => f => { const n = big ? 5 : 4; if (f === 2) { put(WOOD, L(15, 18, 31, 18)); put(col, T(26, 18 - n, 34, 16 - n, 34, 20 + n, 26, 18 + n)); } else { put(WOOD, L(18, 20, 22, 3)); put(col, T(20, 1, 27, 0, 28, 5 + n, 20, 4 + n)); if (big) put(col, T(20, 2, 14, 0, 14, 8, 20, 7)); } put(STEEL, R(16, 16, 3, 3)); };
   const hm = (col, pl) => () => { put(col, (i, j) => E(14, 7, 5, 4.6)(i, j) && j <= 7); put(INK, R(15, 8, 4, 1), true); if (pl) put(pl, T(13, 3, 6, 0, 4, 7, 11, 6)); };
+  G.Figures.parts = { man, cape, helm, plume, blade, backSword, shield, pole, staff, ears, horse, lance, axe, hm }; // 続きの絵(figures4.js)でも使う
   FIG.charger = horse({ H: '#c9ccd4', M: '#7c8496', cloth: BLUE, body: STEEL, hat: hm(STEEL, BLUE), arm: lance('#ead8b0', STEEL) });
   FIG.heavycav = horse({ H: '#4a4352', M: '#2b2436', cloth: NAVY, bard: DSTEEL, face: GOLD, body: '#dfe7f2', cape: BLUE, hat: hm(GOLD, WHITE), arm: lance(GOLD, '#eef4fa') });
   FIG.axecav = horse({ H: '#8a5230', M: '#2b1a14', cloth: '#7a4a2a', body: '#5b4a3a', skin: '#d99a6a', hat: () => { put('#d8482f', T(9, 8, 8, 2, 13, 3, 15, 1, 19, 5, 18, 6, 11, 6)); put('#d8482f', R(14, 10, 5, 3)); }, arm: axe(false, STEEL) });

@@ -11,7 +11,8 @@ G.SlotView = {
       const q = G.local(e, canvas), x = q[0] * S.W / q[2], y = q[1] * S.H / q[3];
       if (S.mode !== 'idle') { S.skip(); return; }
       const reel = Math.floor((x - S.FX) / S.CW), dir = y < S.FY + 4 ? -1 : y > S.H - S.FY - 4 ? 1 : 0;
-      if (reel >= 0 && reel < 3 && dir) S.onArrow(reel, dir);
+      if (reel < 0 || reel > 2) return; if (dir) { if (!S.blastSyms) S.onArrow(reel, dir); return; }
+      if (S.blastSyms) S.onCell(S.reels[reel].strip[Math.floor((y - S.FY) / S.CH) + 1]);
     });
   },
   // w は画面上の横幅。k は「台の1」を画面の点いくつで描くか
@@ -44,6 +45,16 @@ G.SlotView = {
       : { strip: [o[1], o[2], o[3], o[4], o[4]], k: -1, off: -1, base: o[0], dur: 0.3, stopped: false };
     S.tense = false; S.lines = []; S.pending = hits; S.done = done; S.t = 0; S.mode = 'spin';
   },
+  // 爆裂: 消えるマスを光らせてから、上から落とす
+  blast(oldGrid, grid, sym, cells, hits, done) {
+    const S = G.SlotView; S.set(grid); S.lines = []; S.pending = hits; S.done = done; S.t = 0; S.mode = 'spin'; S.tense = false; S.shake = 0.8; G.Audio.play('fire');
+    for (const q of cells) { const p = S.center(q[0], q[1]); for (let i = 0; i < 6; i++) S.coins.push({ x: p[0], y: p[1], vx: (Math.random() - 0.5) * 260, vy: -60 - Math.random() * 160, t: Math.random() }); }
+    S.reels.forEach((r, x) => {
+      const n = cells.filter(q => q[0] === x).length; if (!n) return;
+      // 残ったマスは、それぞれ自分がいた高さから落ちる
+      const kept = [0, 1, 2].filter(y => oldGrid[x][y + 1] !== sym); r.from = [0, 1, 2].map(y => y < n ? y - n : kept[y - n]); r.fall = 1; r.dur = 0.45 + x * 0.08; r.stopped = false; r.k = 0;
+    });
+  },
   skip() { const S = G.SlotView; if (S.mode === 'spin') S.t = 99; else if (S.mode === 'show') S.t = 99; },
 
   update(dt) {
@@ -55,8 +66,9 @@ G.SlotView = {
         if (r.stopped) return;
         const p = Math.min(1, S.t / r.dur);
         r.off = r.k * (1 - (1 - Math.pow(1 - p, 2.2)));
-        if (p >= 1) { r.off = 0; r.stopped = true; r.bump = 1; G.Audio.play('stop', i); S.shake = Math.max(S.shake, 0.25);
+        if (p >= 1) { r.off = 0; r.stopped = true; r.bump = 1; r.fall = 0; G.Audio.play('stop', i); S.shake = Math.max(S.shake, 0.25);
           if (i === 1 && S.tense && !S.reels[2].stopped) { S.tensed = true; G.Audio.play('tense'); } }
+        else if (r.fall) { r.fall = 1 - p * p; all = false; }
         else { all = false; const n = Math.floor(r.off); if (n !== r.ln) { r.ln = n; G.Audio.play('tick'); } }
       });
       if (all) {
@@ -93,7 +105,7 @@ G.SlotView = {
       for (let row = -1; row <= 3; row++) {
         const base = Math.floor(r.off), fr = r.off - base, idx = row + 1 + base;
         const sym = idx < 0 ? r.base : r.strip[idx]; if (!sym) continue;
-        const y = S.FY + S.CH * (row - fr) + S.CH / 2 + (r.bump ? Math.sin(r.bump * 3.14) * 4 : 0);
+        const y = S.FY + S.CH * (row - fr + (r.fall && row >= 0 && row < 3 ? (r.from[row] - row) * r.fall : 0)) + S.CH / 2 + (r.bump ? Math.sin(r.bump * 3.14) * 4 : 0);
         const u = DATA.units[sym];
         c.fillStyle = u ? G.Art.color(sym) + '4a' : '#ffd34d90';
         c.fillRect(x + 4, y - S.CH / 2 + 2, S.CW - 8, S.CH - 4);
@@ -115,7 +127,11 @@ G.SlotView = {
         S.line(G.LINES[h2.line], '#e0332f', 4, pulse, true);
       }
     }
-    for (let reel = 0; reel < 3; reel++) for (const dir of [-1, 1]) {
+    if (S.blastSyms) {
+      // 押せる絵柄を枠で示す。選んだ絵柄は光らせる
+      if (idle) S.reels.forEach((r, x) => { for (let y = 0; y < 3; y++) { const s = r.strip[y + 1]; if (!S.blastSyms.includes(s)) continue; const p = S.center(x, y), on = s === S.pickSym; c.globalAlpha = on ? 0.6 + 0.4 * Math.sin(S.clock * 9) : 0.8; c.fillStyle = on ? '#e0332f' : '#a06a20'; const w = on ? 4 : 2, a = p[0] - 32, b = p[1] - 22; c.fillRect(a, b, 64, w); c.fillRect(a, b + 44 - w, 64, w); c.fillRect(a, b, w, 44); c.fillRect(a + 64 - w, b, w, 44); c.globalAlpha = 1; } });
+      c.fillStyle = '#7a2a30'; c.fillRect(S.FX, 3, w, 19); c.fillRect(S.FX, S.H - 22, w, 19); c.fillStyle = '#f2b632'; for (let i = 0; i < 12; i++) for (const y of [11, S.H - 14]) c.fillRect(S.FX + 7 + i * 18, y, 4, 4);
+    } else for (let reel = 0; reel < 3; reel++) for (const dir of [-1, 1]) {
       const o = opts.find(q => q.reel === reel && q.dir === dir), x = S.FX + S.CW * reel + 4, y = dir < 0 ? 0 : S.H - S.AH + 2, bw = S.CW - 8, bh = S.AH - 3;
       const on = o && o === cur;
       c.globalAlpha = o ? 1 : 0.35; c.fillStyle = on ? '#ffd84a' : o ? '#a06a20' : '#5b3a48';
