@@ -11,7 +11,7 @@
   // 画面の大きさに合わせて並べる。縦持ちなら90度回して横画面にする
   function layout() {
     const W = innerWidth, H = innerHeight, w = Math.max(W, H), h = Math.min(W, H), root = $('root'); G.rot = H > W;
-    root.style.width = w + 'px'; root.style.height = h + 'px'; root.classList.toggle('rot', G.rot); root.style.transform = G.rot ? 'translateX(' + W + 'px) rotate(90deg)' : 'none';
+    root.style.width = w + 'px'; root.style.height = h + 'px'; root.classList.toggle('rot', G.rot); root.classList.toggle('inbattle', !!F.battle); root.style.transform = G.rot ? 'translateX(' + W + 'px) rotate(90deg)' : 'none';
     const bar = getComputedStyle($('top')); // カメラ部分をよける。準備中は左にスロットがあるので戦場側の余白はいらない
     F.padL = F.battle ? parseFloat(bar.paddingLeft) - 10 : 0; F.padR = parseFloat(bar.paddingRight) - 2; F.padB = parseFloat(getComputedStyle($('prep')).paddingBottom) || 0;
     S.resize(Math.floor(Math.min(270, (h - 38 - 24 - 57 - F.padB) * S.W / S.H, w * 0.4))); F.resize();
@@ -23,6 +23,7 @@
   // ---- 共通の部品 ----
   function modal(html, acts, cls) {
     // 左に説明、右にボタンを並べる
+    if ($('modal').hidden || cls === undefined) $('toast').innerHTML = ''; // 前の通知がボタンに重ならないように消す
     const card = $('card'), body = document.createElement('div'), side = document.createElement('div'); body.className = 'body'; side.className = 'acts'; body.innerHTML = html;
     side.append(...[...body.children].filter(e => e.classList.contains('big'))); card.replaceChildren(body); if (side.children.length) card.append(side);
     card.className = (side.children.length ? '' : 'solo ') + (cls || ''); $('modal').hidden = false;
@@ -36,15 +37,16 @@
   const say = m => note(m, true, 2000);
   const rankText = u => '素質' + G.Run.rank(u);
 
-  G.UI = { modal, close, note, say, refresh: () => refresh() };
+  G.UI = { modal, close, note, say, refresh: () => refresh(), fresh: o => fresh(o) };
   // お試しモードは、本番の記録を消さないように保存しない
   G.quick = () => set.quick;
   const saveRun = () => { if (!G.run.trial) G.Save.write('run', G.run); };
 
   // ---- 表示の更新 ----
   function refresh() {
-    const r = G.run, w = G.Run.wave(r.wave), busy = S.mode !== 'idle';
-    $('wave').innerHTML = G.Run.stage(r.wave).name + ' ' + r.wave + '<small>' + (r.wave > C.lastWave ? ' 無限' : '/' + C.lastWave) + '</small>';
+    const r = G.run, w = G.Run.wave(r), md = G.Run.mode(r), busy = S.mode !== 'idle';
+    if (started) G.Pages.markRun(r);
+    $('wave').innerHTML = G.Run.stage(r).name + ' ' + r.wave + '<small>' + (md.last < 99 ? '/' + md.last : '') + ' <span style="color:' + md.color + '">' + md.name + '</span></small>';
     $('lives').innerHTML = Array.from({ length: G.Run.maxLives(r) }, (_, i) => '<span class="' + (i < r.lives ? '' : 'off') + '">' + G.Art.html('life', 16) + '</span>').join('');
     $('gold').innerHTML = r.gold + '<small>G</small>';
     const sum = {}; for (const g of w.groups) sum[g[0]] = (sum[g[0]] || 0) + g[1];
@@ -65,14 +67,14 @@
   function afterStop(res) {
     for (const u of res.summoned) {
       F.hidden.delete(u.uid); F.welcome(u);
-      note(G.Art.html(u.id, 28) + '<b>' + DATA.units[u.id].name + '</b><span class="st">' + rankText(u) + '</span><span class="tr">' + DATA.traits[u.trait].name + (u.pos === null ? '・控えへ' : '') + '</span>');
+      note(G.Art.html(u.id, 28) + '<b>' + DATA.units[u.id].name + '</b><span class="st">' + rankText(u) + '</span><span class="tr">' + (u.grade ? DATA.grades[u.grade].name + '・' : '') + DATA.traits[u.trait].name + (u.pos === null ? '・控えへ' : '') + '</span>');
     }
     // 続けて揃うほど派手に知らせる
     if (res.hits.length && G.run.streak > 1) { note('<b>' + G.run.streak + '回連続で的中!</b>', true, 1600); G.Audio.play('streak', G.run.streak); }
     if (res.hits.length > 1) note('<b>' + res.hits.length + 'ライン同時!</b>', true, 1600);
     refresh();
     if (res.hits.some(h => h.sym === 'wild')) note('<b>ジョーカーが揃った! 道化師がやって来た</b>', true, 2600);
-    if (G.Run.bench(G.run).length > C.maxBench) say('控えがあふれています。仲間を押して、吸収か売却をしてください');
+    if (G.Run.bench(G.run).length > G.Run.maxBench(G.run)) say('控えがあふれています。仲間を押して、吸収か売却をしてください');
   }
   function hideNew(res) { for (const u of res.summoned) F.hidden.add(u.uid); }
   function spin() {
@@ -87,7 +89,7 @@
   S.onArrow = (reel, dir) => {
     const o = S.options.find(q => q.reel === reel && q.dir === dir);
     if (!o) { say(!G.run.nudgeLeft ? 'ナッジは次のウェーブで戻ります' : G.run.fresh ? '先にスロットを回してください' : 'ここを動かしても揃いません'); return; }
-    if (G.Run.bench(G.run).length > C.maxBench) { say('控えがいっぱいです。売却してください'); return; }
+    if (G.Run.bench(G.run).length > G.Run.maxBench(G.run)) { say('控えがいっぱいです。売却してください'); return; }
     const old = G.run.grid, res = G.Run.nudge(G.run, reel, dir); if (!res) return; hideNew(res);
     S.nudge(old, reel, dir, res.grid, res.hits, () => afterStop(res)); refresh();
   };
@@ -103,8 +105,8 @@
   }
   let shown = '';
   function stageBanner() {
-    const st = G.Run.stage(G.run.wave), id = G.run.seed + ':' + Math.ceil(G.run.wave / 5); if (shown === id) return; shown = id;
-    banner(st.name, G.run.wave > C.lastWave ? '無限モード ウェーブ' + G.run.wave + 'から' : 'ステージ' + (DATA.stages.indexOf(st) + 1), 'st-' + st.id);
+    const st = G.Run.stage(G.run), md = G.Run.mode(G.run); if (shown === G.run.seed) return; shown = G.run.seed;
+    banner(st.name, 'ステージ' + (G.run.stage + 1) + ' ' + md.name, 'st-' + st.id);
   }
 
   // ---- 戦闘 ----
@@ -112,67 +114,68 @@
     G.Audio.unlock(); if (S.mode !== 'idle') return;
     const m = G.Run.battleBlock(G.run); if (m) { say(m); return; }
     if (S.options.length && !warned) { warned = true; say('ナッジで揃えられます。もう一度押すと戦闘開始'); return; }
-    warned = false; F.fx = []; F.lunge = {}; F.drag = null; F.battle = G.Run.startBattle(G.run); acc = 0; ending = 0;
+    warned = false; F.fx = []; F.lunge = {}; F.drag = null; F.focus = null; F.battle = G.Run.startBattle(G.run); acc = 0; ending = 0;
     $('fore').querySelector('.kind').textContent = G.FieldView.battle.type === 'normal' ? '' : KIND[G.FieldView.battle.type]; $('toast').innerHTML = ''; $('prep').hidden = $('gold').hidden = $('shop').hidden = true; $('fight').hidden = false; $('fore').disabled = true; speeds(); layout();
-    if (F.battle.type !== 'normal') { const id = G.Run.wave(G.run.wave).groups[0][0]; banner(DATA.enemies[id].name, KIND[F.battle.type] + 'あらわる', 'danger'); G.Audio.play('boss'); }
+    if (F.battle.type !== 'normal') { const id = G.Run.wave(G.run).groups[0][0]; banner(DATA.enemies[id].name, KIND[F.battle.type] + 'あらわる', 'danger'); G.Audio.play('boss'); }
   }
   function speeds() { document.querySelectorAll('#speeds button').forEach(b => b.classList.toggle('on', +b.dataset.s === set.speed)); }
   function tickBattle(dt) {
     const b = F.battle;
     if (!b.result) {
       acc += dt * set.speed;
-      while (acc >= G.Battle.DT && !b.result) { acc -= G.Battle.DT; for (const o of b.list) { o.px = o.x; o.py = o.y; } G.Battle.step(b); F.absorb(b.events); b.events.length = 0; }
+      while (acc >= G.Battle.DT && !b.result) { acc -= G.Battle.DT; if (b.list.length !== F.met) { F.met = b.list.length; G.Pages.mark('enemy', b.list.filter(o => o.side === 'e').map(o => o.key)); } for (const o of b.list) { o.px = o.x; o.py = o.y; } G.Battle.step(b); F.absorb(b.events); b.events.length = 0; }
       const left = b.queue.length + b.list.filter(o => o.side === 'e').length;
       if (left !== F.left) { F.left = left; $('fore').querySelector('.more').textContent = '残り ' + left; }
       if (b.result) { ending = 0.7; acc = 0; }
     } else if (ending > 0 && (ending -= dt) <= 0) result();
   }
-  // 勲章を受け取り、記録を更新する。お試しモードではもらえない
+  // 記録を更新し、5の倍数のウェーブに勝ったらクリスタルを受け取る。お試しモードでは何も残さない
   function award(res) {
-    if (G.run.trial) return 0;
-    const m = G.Save.meta(), n = G.Run.points(G.run); G.run.paid = (G.run.paid || 0) + n; m.points += n; m.best = Math.max(m.best, res.wave);
-    if (res.over === 'clear') m.clears++; else m.runs++;
-    G.Save.write('meta', m); return n;
+    if (G.run.trial || !res.win) return null;
+    const m = G.Save.meta(), k = G.Run.key(G.run), was = JSON.stringify(m.best), first = G.run.mode !== 'endless' && res.wave > (m.best[k] || 0), n = G.Run.crystalsFor(G.run, res.wave, first);
+    const open = x => DATA.stages.flatMap((_, i) => Object.keys(DATA.modes).filter(d => G.Run.open(x, i, d)).map(d => i + d)), before = open(m);
+    m.best[k] = Math.max(m.best[k] || 0, res.wave); m.crystal += n; G.run.crystals += n; G.Save.write('tree', m);
+    const news = open(m).filter(x => !before.includes(x));
+    return { n, first, total: m.crystal, news: news.length > 2 ? '全ステージのエンドレス' : news.map(x => DATA.stages[x[0]].name + ' ' + DATA.modes[x.slice(1)].name).join('、') };
   }
   function result() {
-    const b = F.battle, before = G.run.lives, res = G.Run.finish(G.run, b); F.left = null;
-    // クリアしたランは、無限モードへ続けられるように残しておく
-    const got = res.over ? award(res) : 0;
-    if (res.over === 'lose') { if (!G.run.trial) G.Save.drop('run'); } else saveRun();
+    const b = F.battle, before = G.run.lives, opt = { stage: G.run.stage, mode: G.run.mode, trial: G.run.trial }, half = Math.round((C.wipeRewardRate + G.Run.perk(G.run, 'wipe')) * 100), res = G.Run.finish(G.run, b); F.left = null;
+    const got = award(res);
+    if (res.over) { if (!G.run.trial) G.Save.drop('run'); } else saveRun();
     G.Audio.play(res.over === 'lose' || !res.win ? 'lose' : 'win');
     const lost = before - G.run.lives, best = b.list.filter(o => o.side === 'u' && o.uid).sort((x, y) => y.dealt - x.dealt)[0];
     const rows = '<div class="rows"><div><span>倒した敵</span><b>' + b.kills + '/' + b.total + '</b></div>' +
       (b.passed ? '<div><span>城門を抜けた敵</span><b class="down">' + b.passed + '体</b></div>' : '') +
-      (!res.over && lost ? '<div><span>ライフ</span><b class="down">' + before + ' → ' + G.run.lives + '</b></div>' : '') +
+      (!res.over && lost > 0 ? '<div><span>ライフ</span><b class="down">' + before + ' → ' + G.run.lives + '</b></div>' : '') +
       (best && best.dealt ? '<div><span>一番の活躍</span><b>' + (DATA.units[best.key] || DATA.pets[best.key]).name + '</b></div>' : '') +
-      (!res.over ? '<div><span>報酬' + (res.win ? '' : '(全滅のため半分)') + '</span><b class="up">+' + (res.gold + res.bonus) + 'G</b></div>' : '') +
-      (res.over ? '<div><span>王家の勲章</span><b class="up">' + (G.run.trial ? 'お試しでは入りません' : '+' + got + '個(合計' + G.Save.meta().points + ')') + '</b></div>' : '') + '</div>';
+      (!res.over ? '<div><span>報酬' + (res.win ? '' : '(全滅のため' + half + '%)') + '</span><b class="up">+' + (res.gold + res.bonus) + 'G</b></div>' : '') +
+      (got && got.n ? '<div><span>クリスタル' + (got.first ? '(初めてなので2倍)' : '') + '</span><b>' + G.Pages.gem('+' + got.n) + '</b></div>' : '') +
+      (res.over ? '<div><span>この出撃のクリスタル</span><b>' + (opt.trial ? 'お試しでは入りません' : G.Pages.gem(G.run.crystals) + '(合計' + G.Save.meta().crystal + ')') + '</b></div>' : '') + '</div>' + (got && got.news ? '<p class="up" style="margin-top:8px">新しく遊べる: ' + got.news + '</p>' : '');
     if (res.over) {
-      const clear = res.over === 'clear', type = G.Run.wave(res.wave).type;
-      modal('<h2>' + (clear ? '王国を守りきった!' : '城門が破られた') + '</h2><p>' + (clear ? '全' + C.lastWave + 'ウェーブをクリアしました。同じ仲間のまま、どこまでも続く無限モードへ進めます。' : type !== 'normal' && !res.win ? KIND[type] + '戦で全滅したため、ウェーブ' + res.wave + 'で終了です。' : 'ウェーブ' + res.wave + 'でライフがなくなりました。') + '</p>' + rows +
-        (clear ? '<button class="big main" data-a="e">無限モードへ進む</button>' : '<button class="big main" data-a="n">もう一度はじめる</button>') + (G.run.trial ? '' : '<button class="big" data-a="u">王国の強化</button>') + '<button class="big" data-a="t">タイトルへ</button>', { n: () => fresh(G.run.trial), e: endless, u: () => { title(); G.Menus.upgrade(title); }, t: title });
-    } else modal('<h2>' + (res.win ? (lost ? '勝ったが、抜けられた' : '守りきった') : '全滅した') + '</h2>' + rows + '<button class="big main" data-a="n">ウェーブ' + G.run.wave + 'の準備へ</button>', { n: () => { close(); prepare(); if (G.run.corePick) G.Menus.cores(); } });
+      const clear = res.over === 'clear', type = b.type, name = DATA.stages[opt.stage].name + ' ' + DATA.modes[opt.mode].name;
+      modal('<h2>' + (clear ? name + ' クリア!' : '城門が破られた') + '</h2><p>' + (clear ? '全' + res.wave + 'ウェーブを守りきりました。' : name + '、' + (type !== 'normal' && !res.win ? KIND[type] + '戦で全滅したため、' : '') + 'ウェーブ' + res.wave + 'で終了です。') + '</p>' + rows +
+        (clear ? '<button class="big main" data-a="s">次のステージを選ぶ</button>' : '<button class="big main" data-a="n">もう一度挑む</button><button class="big" data-a="s">ステージを選ぶ</button>') + (opt.trial ? '' : '<button class="big" data-a="u">スキルツリー</button>') + '<button class="big" data-a="t">タイトルへ</button>', { n: () => fresh(opt), s: () => { title(); G.Pages.stages(title, opt.trial); }, u: () => { title(); G.Pages.tree(title); }, t: title });
+    } else modal('<h2>' + (res.win ? (b.passed ? '勝ったが、抜けられた' : '守りきった') : '全滅した') + '</h2>' + rows + '<button class="big main" data-a="n">ウェーブ' + G.run.wave + 'の準備へ</button>', { n: () => { close(); prepare(); if (G.run.corePick) G.Menus.cores(); } });
   }
 
   // ---- 進行 ----
-  function endless() { G.Run.goEndless(G.run); saveRun(); close(); prepare(); if (G.run.corePick) G.Menus.cores(); }
   function prepare() {
     F.battle = null; F.fx = []; F.hidden.clear(); $('fight').hidden = true; $('prep').hidden = $('gold').hidden = $('shop').hidden = false; $('fore').disabled = false;
     S.mode = 'idle'; S.done = null; S.set(G.run.grid); layout(); refresh(); if (started) stageBanner();
   }
-  function fresh(trial) {
-    G.run = G.Run.create((Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0, trial === true, trial === true ? {} : G.Save.meta().up);
-    started = true; saveRun(); close(); prepare(); say(G.run.trial ? 'お試しモード:お金たっぷりで試せます' : 'まずは「回す」で仲間を呼びましょう');
+  function fresh(o) {
+    G.run = G.Run.create((Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0, Object.assign({}, o, { skills: G.Save.meta().skills }));
+    started = true; saveRun(); close(); prepare(); if (G.run.corePick) G.Menus.cores(); else say(G.run.trial ? 'お試しモード:お金たっぷりで試せます' : 'まずは「回す」で仲間を呼びましょう');
   }
   function title() {
-    const s = G.Save.run(), m = G.Save.meta(); started = false; if (!G.run || G.run.over) { G.run = G.Run.create(1); } prepare();
+    const s = G.Save.run(), m = G.Save.meta(), done = DATA.stages.reduce((a, _, i) => a + ['easy', 'normal', 'hard'].filter(k => G.Run.cleared(m, i, k)).length, 0), info = G.Save.read('tree') || {}; started = false; if (!G.run || G.run.over) { G.run = G.Run.create(1); } prepare();
     modal(LOGO + '<p>魔物の軍勢が迫る。切り札は、城の地下に眠る黄金の巨大スロットマシン。兵士を召喚し、城門を守れ。</p>' +
-      (G.rot ? '<p class="up">iPhoneを横に持って遊んでください。</p>' : '') + '<p>同じ絵柄を3つ揃えると兵士が来ます。仲間を押すと、他の仲間を吸収させて強化できます。城門を抜けた敵の数だけライフが減ります。</p>' + (m.best ? '<p class="st">最高ウェーブ ' + m.best + (m.clears ? ' / クリア ' + m.clears + '回' : '') + '</p>' : '') +
-      ((s ? '<button class="big main" data-a="c">' + (s.over ? '無限モードへ進む' : 'つづきから(ウェーブ' + s.wave + ')') + '</button><button class="big" data-a="n">はじめから</button>' : '<button class="big main" data-a="n">はじめる</button>') + '<button class="big" data-a="u">王国の強化(勲章' + m.points + ')</button><button class="big" data-a="y">お試し(お金たっぷり)</button>'), {
-        u: () => G.Menus.upgrade(title),
-        c: () => { G.Audio.unlock(); G.run = s; started = true; if (s.over) { endless(); return; } close(); prepare(); if (G.run.corePick) G.Menus.cores(); },
-        y: () => { G.Audio.unlock(); fresh(true); },
-        n: b => { G.Audio.unlock(); if (s && b.dataset.ok !== '1') { b.dataset.ok = '1'; b.textContent = '今の記録を消してはじめる'; return; } fresh(); } });
+      (G.rot ? '<p class="up">iPhoneを横に持って遊んでください。</p>' : '') + (info.moved && !Object.keys(m.skills).length ? '<p class="up">前の版の勲章と強化は、クリスタル' + info.moved + '個になりました。スキルツリーで使えます。</p>' : '<p>強敵とボスに勝つとクリスタルがもらえます。スキルツリーを広げて、次のステージへ進みましょう。</p>') + '<p class="st">クリア ' + done + '/18 ' + G.Pages.gem(m.crystal) + '</p>' +
+      (s ? '<button class="big main" data-a="c">つづきから<br><small>' + DATA.stages[s.stage].name + ' ' + DATA.modes[s.mode].name + ' ' + s.wave + '</small></button>' : '') + '<button class="big' + (s ? '' : ' main') + '" data-a="n">ステージを選ぶ</button><button class="big" data-a="u">スキルツリー</button><button class="big" data-a="z">図鑑</button><button class="big" data-a="y">お試し(お金たっぷり)</button>', {
+        u: () => G.Pages.tree(title), z: () => G.Pages.codex(title),
+        c: () => { G.Audio.unlock(); G.run = s; started = true; close(); prepare(); if (G.run.corePick) G.Menus.cores(); },
+        y: () => { G.Audio.unlock(); G.Pages.stages(title, true); },
+        n: () => { G.Audio.unlock(); G.Pages.stages(title); } });
   }
   function menu() {
     const wasFight = !!F.battle;
@@ -180,8 +183,8 @@
       s: b => { set.sound = G.Audio.on = !set.sound; saveSet(); G.Audio.unlock(); b.textContent = '効果音:' + (set.sound ? 'オン' : 'オフ'); }, q: b => { set.quick = S.quick = !set.quick; saveSet(); b.textContent = '演出:' + (set.quick ? '短い' : 'ふつう'); }, t: title, x: close });
   }
   function foes() {
-    const w = G.Run.wave(G.run.wave), ids = [...new Set(w.groups.map(g => g[0]))];
-    modal('<h2>ウェーブ' + G.run.wave + 'の敵</h2>' + (w.type !== 'normal' ? '<p>' + KIND[w.type] + '戦です。全滅するとその場で終了します。</p>' : '') + ids.map(id => '<div class="foe">' + G.Art.html(id, 48) + '<div>' + DATA.enemies[id].name + ' ×' + w.groups.filter(g => g[0] === id).reduce((a, g) => a + g[1], 0) + '<small>' + DATA.enemies[id].text + '</small></div></div>').join('') + '<button class="big main" data-a="x">閉じる</button>', { x: close });
+    const w = G.Run.wave(G.run), ids = [...new Set(w.groups.map(g => g[0]))];
+    modal('<h2>ウェーブ' + G.run.wave + 'の敵</h2>' + (w.type !== 'normal' ? '<p>' + KIND[w.type] + '戦です。全滅するとその場で終了します。</p>' : '') + ids.map(id => '<div class="foe">' + G.Art.html(id, 48) + '<div>' + DATA.enemies[id].name + ' ×' + w.groups.filter(g => g[0] === id).reduce((a, g) => a + g[1], 0) + '<small>' + '範囲' + DATA.enemies[id].range + ' ' + DATA.enemies[id].text + '</small></div></div>').join('') + '<button class="big main" data-a="x">閉じる</button>', { x: close });
   }
 
   function frame(now) {

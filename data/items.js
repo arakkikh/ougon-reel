@@ -15,5 +15,13 @@ DATA.items = {
   card:    { name: 'ジョーカーの札', icon: 'i_card', price: 150, on: 'run',  text: '次のスピンで真ん中がジョーカーになる' },
   hammer:  { name: '城門の修理',   icon: 'i_hammer', price: 280, on: 'run',  text: 'ライフを1回復(最大まで)' },
   barrel:  { name: '爆弾樽',       icon: 'i_barrel', price: 110, on: 'run',  text: '次の戦闘、敵の体力-12%' },
-  banner:  { name: '戦いの旗',     icon: 'i_banner', price: 100, on: 'run',  text: '次の戦闘、味方全員が最初の10秒速く動く' }
+  banner:  { name: '戦いの旗',     icon: 'i_banner', price: 100, on: 'run',  text: '次の戦闘、味方全員が最初の10秒速く動く' },
+  ward:    { name: '守りの聖水',   icon: 'life',     price: 120, on: 'run',  text: '次の戦闘、全員に体力20%分の盾' },
+  trap:    { name: '足止めの網',   icon: 'i_trap',   price: 110, on: 'run',  text: '次の戦闘、敵の動きが15%遅い' },
+  feast:   { name: '勝利の宴',     icon: 'i_feast',  price: 480, on: 'run',  text: '出撃中の全員のLv+1' },
+  mirror:  { name: '写し身の鏡',   icon: 'i_mirror', price: 170, on: 'unit', copy: true,          text: '選んだ仲間と同じ系統の1星が1体来る' },
+  seal:    { name: '昇級の証',     icon: 'i_seal',   price: 520, on: 'unit', grade: true,         text: '1体の等級を1段上げる' },
+  grease:  { name: '歯車の油',     icon: 'i_oil',    price: 90,  on: 'run',  text: 'スピンの料金が最初の値段に戻る' }
 };
+// 最初から店に並ぶ道具。残りはスキルツリーで解放する
+DATA.baseItems = ['power', 'life', 'speed', 'plate', 'book', 'gear', 'whistle', 'hammer', 'barrel'];

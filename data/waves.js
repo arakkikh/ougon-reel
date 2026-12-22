@@ -1,49 +1,19 @@
-// ウェーブの内容。groups は [敵, 数, 出始める秒, 間隔の秒]
+// ステージと難易度。1ランは「ステージ×難易度」を選んで始める
 var DATA = globalThis.DATA || (globalThis.DATA = {});
-// ステージ。5ウェーブごとに切り替わる
+// mix=ふつうのウェーブに出る組み合わせ(順番に使う) / strong=5,15,25の強敵 / boss=10,20,30のボス
+// power=[体力, 攻撃, 30ウェーブ目までに体力がさらに何倍になるか] / crystal=もらえるクリスタルの基本
 DATA.stages = [
-  { id: 'forest', name: '森',         from: 1 },
-  { id: 'cave',   name: '洞窟',       from: 6 },
-  { id: 'waste',  name: '荒野',       from: 11 },
-  { id: 'ruins',  name: '遺跡',       from: 16 },
-  { id: 'hell',   name: '灼熱の地獄', from: 21 },
-  { id: 'void',   name: '異空間',     from: 26 }
+  { id: 'forest', name: '森',         power: [1, 1, 1],       crystal: 2,  strong: 'boar',     boss: 'treant',   mix: [['goblin'], ['goblin', 'wolf'], ['goblin', 'thief'], ['orc', 'slinger'], ['wolf', 'slinger'], ['orc', 'goblin'], ['goblin', 'shaman', 'slinger'], ['orc', 'wolf', 'thief']] },
+  { id: 'cave',   name: '洞窟',       power: [1.25, 1.15, 1.2], crystal: 3,  strong: 'troll',    boss: 'spider',   mix: [['bat'], ['skeleton'], ['bat', 'thief'], ['beetle', 'bat'], ['skeleton', 'shaman'], ['beetle', 'skeleton'], ['bat', 'skeleton', 'slinger'], ['beetle', 'shaman', 'thief']] },
+  { id: 'waste',  name: '荒野',       power: [1.35, 1.2, 1.35], crystal: 4,  strong: 'ogre',     boss: 'sandking', mix: [['scorpion'], ['vulture', 'scorpion'], ['bandit', 'thief'], ['bandit', 'orc'], ['vulture'], ['scorpion', 'bandit'], ['vulture', 'orc', 'bandit'], ['scorpion', 'vulture', 'thief']] },
+  { id: 'ruins',  name: '遺跡',       power: [1.6, 1.32, 1.6],   crystal: 6,  strong: 'gargoyle', boss: 'colossus', mix: [['skeleton', 'ghost'], ['cursed'], ['ghost', 'thief'], ['statue', 'ghost'], ['cursed', 'skeleton'], ['ghost'], ['statue', 'cursed'], ['cursed', 'ghost', 'thief']] },
+  { id: 'hell',   name: '灼熱の地獄', power: [2.1, 1.55, 2.6], crystal: 8,  strong: 'minotaur', boss: 'dragon',   mix: [['hound'], ['imp', 'hound'], ['hound', 'thief'], ['magma', 'imp'], ['cursed', 'imp'], ['magma', 'hound'], ['imp'], ['magma', 'imp', 'thief']] },
+  { id: 'void',   name: '異空間',     power: [2.3, 1.6, 2],  crystal: 11, strong: 'riftlord', boss: 'voidking', mix: [['shade'], ['watcher', 'shade'], ['shade', 'thief'], ['rift', 'watcher'], ['magma', 'watcher'], ['rift', 'shade'], ['watcher'], ['rift', 'watcher', 'thief']] }
 ];
-DATA.waves = [
-  // 森
-  { type: 'normal', gold: 300, groups: [['goblin', 3, 0, 3]] },
-  { type: 'normal', gold: 310, groups: [['goblin', 4, 0, 1.5], ['wolf', 4, 4, 0.6]] },
-  { type: 'normal', gold: 320, groups: [['goblin', 5, 0, 1.2], ['thief', 1, 4, 1]] },
-  { type: 'normal', gold: 330, groups: [['orc', 3, 0, 1.5], ['slinger', 3, 2, 1]] },
-  { type: 'strong', gold: 450, groups: [['boar', 1, 0, 1], ['goblin', 4, 3, 1.5]] },
-  // 洞窟
-  { type: 'normal', gold: 350, groups: [['bat', 7, 0, 0.6], ['skeleton', 3, 1, 1.5]] },
-  { type: 'normal', gold: 360, groups: [['beetle', 4, 0, 1.2], ['shaman', 2, 3, 2]] },
-  { type: 'normal', gold: 370, groups: [['skeleton', 7, 0, 0.8], ['thief', 2, 4, 1]] },
-  { type: 'normal', gold: 380, groups: [['beetle', 3, 0, 1], ['bat', 8, 2, 0.5], ['slinger', 3, 3, 1]] },
-  { type: 'boss',   gold: 600, groups: [['spider', 1, 0, 1], ['skeleton', 3, 3, 2]] },
-  // 荒野
-  { type: 'normal', gold: 400, groups: [['scorpion', 6, 0, 1], ['vulture', 3, 3, 1]] },
-  { type: 'normal', gold: 410, groups: [['bandit', 5, 1, 0.8], ['orc', 4, 0, 1]] },
-  { type: 'normal', gold: 420, groups: [['vulture', 7, 0, 0.7], ['scorpion', 4, 2, 1]] },
-  { type: 'normal', gold: 430, groups: [['bandit', 5, 1, 0.8], ['scorpion', 5, 0, 0.8], ['thief', 2, 5, 1]] },
-  { type: 'strong', gold: 600, groups: [['ogre', 1, 0, 1], ['bandit', 4, 3, 1.5]] },
-  // 遺跡
-  { type: 'normal', gold: 450, groups: [['statue', 4, 0, 1.2], ['ghost', 3, 2, 1.2]] },
-  { type: 'normal', gold: 460, groups: [['cursed', 6, 0, 1], ['skeleton', 4, 3, 0.8]] },
-  { type: 'normal', gold: 470, groups: [['ghost', 7, 0, 0.8], ['thief', 3, 4, 1]] },
-  { type: 'normal', gold: 480, groups: [['statue', 4, 0, 1], ['cursed', 3, 2, 1], ['ghost', 3, 3, 1]] },
-  { type: 'boss',   gold: 700, groups: [['colossus', 1, 0, 1], ['ghost', 3, 3, 2]] },
-  // 灼熱の地獄
-  { type: 'normal', gold: 500, groups: [['hound', 9, 0, 0.5], ['imp', 3, 2, 1]] },
-  { type: 'normal', gold: 510, groups: [['magma', 5, 0, 1], ['imp', 3, 2, 1]] },
-  { type: 'normal', gold: 520, groups: [['imp', 6, 0, 0.8], ['cursed', 4, 0, 1]] },
-  { type: 'normal', gold: 530, groups: [['magma', 4, 0, 1], ['hound', 7, 3, 0.5], ['thief', 3, 5, 1]] },
-  { type: 'strong', gold: 700, groups: [['minotaur', 1, 0, 1], ['imp', 4, 3, 1.5]] },
-  // 異空間
-  { type: 'normal', gold: 550, groups: [['shade', 7, 0, 0.7], ['watcher', 3, 2, 1]] },
-  { type: 'normal', gold: 560, groups: [['rift', 5, 0, 1], ['watcher', 3, 2, 1]] },
-  { type: 'normal', gold: 570, groups: [['watcher', 6, 0, 0.8], ['magma', 3, 0, 1], ['thief', 3, 5, 1]] },
-  { type: 'normal', gold: 580, groups: [['rift', 4, 0, 1], ['shade', 7, 2, 0.6], ['watcher', 2, 3, 1]] },
-  { type: 'boss',   gold: 900, groups: [['voidking', 1, 0, 1], ['rift', 2, 4, 3]] }
-];
+// last=最後のウェーブ / late=後半のウェーブの伸び / power=敵の体力と攻撃の倍率 / crystal=クリスタルの倍率
+DATA.modes = {
+  easy:    { name: 'イージー',   last: 10, power: 0.85, late: 1, crystal: 1, color: '#8be892' },
+  normal:  { name: 'ノーマル',   last: 20, power: 1.28, late: 1.45,   crystal: 2, color: '#8fd0ff' },
+  hard:    { name: 'ハード',     last: 30, power: 1.2, late: 1.6, crystal: 3, color: '#ff9a7a' },
+  endless: { name: 'エンドレス', last: Infinity, power: 1.2, late: 1.6, crystal: 3, color: '#d79bff' }
+};

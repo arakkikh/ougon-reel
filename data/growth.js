@@ -1,4 +1,4 @@
-// 覚醒と、ランが終わっても残る永続強化
+// 覚醒(レベルで目覚める追加スキル)
 var DATA = globalThis.DATA || (globalThis.DATA = {});
 // 覚醒するレベル。系統ごとに3段階
 DATA.awakenLevels = [30, 60, 100];
@@ -25,17 +25,4 @@ DATA.awaken = {
   jester: [{ name: '大当たり',   text: '25%の確率でダメージ2倍', fx: { crit: 0.25 } },
            { name: '死んだふり', text: '一度だけ体力50%で立ち上がる', fx: { revive: 0.5 } },
            { name: '開演の時間', text: '行動の速さ+40%', stat: { rate: 0.4 } }]
-};
-// 永続強化10種。cost の数が最大の段階。fx は1段階あたり
-DATA.perks = {
-  purse:   { name: '王家の支援金', icon: 'i_coin',   text: '最初の所持金+40G',             cost: [6, 10, 16, 24, 34],  fx: { gold: 40 } },
-  gate:    { name: '城門の補強',   icon: 'i_hammer', text: 'ライフの最大+1',               cost: [60],                 fx: { life: 1 } },
-  body:    { name: '兵士の鍛錬',   icon: 'i_plate',  text: '味方全員の体力+2%',            cost: [8, 14, 20, 28, 38],  fx: { hp: 0.02 } },
-  edge:    { name: '武器の手入れ', icon: 'i_red',    text: '味方全員の攻撃+2%',            cost: [8, 14, 20, 28, 38],  fx: { atk: 0.02 } },
-  gear:    { name: '歯車の改良',   icon: 'i_gear',   text: '最初の5ウェーブはナッジ+1回',  cost: [45],                 fx: { nudge: 1 } },
-  talent:  { name: '名門の血筋',   icon: 'i_stone',  text: '召喚時の素質の最低値+2%',      cost: [12, 24, 40],         fx: { roll: 0.02 } },
-  trade:   { name: '商人の縁',     icon: 'i_scroll', text: 'ショップの値段-3%',            cost: [10, 20, 34],         fx: { shop: 0.03 } },
-  tax:     { name: '税の取り立て', icon: 'i_banner', text: 'ウェーブの報酬+2%',            cost: [8, 14, 20, 28, 38],  fx: { reward: 0.02 } },
-  stall:   { name: '商店の増築',   icon: 'core_vault', text: 'ショップに道具が4つ並ぶ',   cost: [45],                 fx: { slots: 1 } },
-  veteran: { name: '近衛の派遣',   icon: 'i_horn',   text: '最初から仲間が1体いる(Lv2〜4)', cost: [10, 22, 36], fx: { ally: 1 } }
 };

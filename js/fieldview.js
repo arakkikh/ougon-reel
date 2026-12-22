@@ -8,7 +8,7 @@ G.FieldView = {
   init(cv) {
     const F = G.FieldView; F.cv = cv; F.c = cv.getContext('2d'); F.resize();
     cv.addEventListener('pointerdown', e => {
-      if (F.battle || F.drag) return; const [x, y] = G.local(e, cv), u = F.unitAt(x, y); if (!u) return;
+      if (F.drag) return; const [x, y] = G.local(e, cv); if (F.battle) { F.focusAt(x, y); return; } const u = F.unitAt(x, y); if (!u) return;
       F.drag = { u, x, y, sx: x, sy: y, moved: false, pid: e.pointerId };
       try { cv.setPointerCapture(e.pointerId); } catch (er) { /* 古い端末 */ }
     });
@@ -16,6 +16,17 @@ G.FieldView = {
     cv.addEventListener('pointerup', e => { const d = F.drag; if (!d || d.pid !== e.pointerId) return; F.drag = null;
       if (!d.moved) F.onTap(d.u); else { const t = F.dropAt(d.x, d.y); if (t !== undefined) F.onDrop(d.u, t); } });
     cv.addEventListener('pointercancel', () => { F.drag = null; });
+  },
+  // 戦闘中に味方を押すと、その攻撃範囲を見せる(もう一度押すと消える)
+  focusAt(x, y) {
+    const F = G.FieldView, v = F.view(); let best = null, bd = 34;
+    for (const o of F.battle.list) if (o.side === 'u') { const d = Math.hypot(v.X(o.y) - x, v.Y(o.x) - y); if (d < bd) { bd = d; best = o.id; } }
+    F.focus = best === F.focus ? null : best;
+  },
+  // 攻撃範囲の輪。size=本人の大きさ
+  rangeRing(c, v, x, y, r) {
+    const kx = Math.abs(v.X(1) - v.X(0)), ky = v.s; c.fillStyle = 'rgba(255,216,74,.10)'; c.beginPath(); c.ellipse(x, y, r * kx, r * ky, 0, 0, 7); c.fill();
+    const n = Math.min(64, Math.round(r * 1.6) + 12); c.fillStyle = '#ffd84a'; for (let i = 0; i < n; i++) { const a = i / n * 6.2832 + G.FieldView.clock * 0.15; c.fillRect(Math.round(x + Math.cos(a) * r * kx - v.d), Math.round(y + Math.sin(a) * r * ky - v.d), v.d * 2, v.d * 2); }
   },
   resize() {
     const F = G.FieldView, p = F.cv.parentElement; if (!p.clientWidth || !p.clientHeight) return;
@@ -89,7 +100,7 @@ G.FieldView = {
     c.restore();
   },
   // 今のステージの色と飾り
-  stageId() { return G.Run.stage(G.FieldView.battle ? G.FieldView.battle.wave : G.run.wave).id; },
+  stageId() { return G.Run.stage(G.run).id; },
   scene() { return DATA.scenery[G.FieldView.stageId()]; },
   // 背景は小さなドット画として一度だけ描き、引き伸ばして使う
   scenery(c, v) {
@@ -139,19 +150,20 @@ G.FieldView = {
     c.fillStyle = over === null ? '#6b4030' : '#3a2433'; c.fillRect(-10, v.h, F.w + 20, F.h - v.h + 10); c.fillStyle = '#f2b632'; c.fillRect(-10, v.h, F.w + 20, 2);
     F.text(c, '控え', F.padL + 22, F.h - F.padB - F.BENCH / 2 + 1, 13, '#d9c3ae');
     const b = F.shownBench();
-    for (let i = 0; i < Math.max(6, b.length); i++) { const q = F.benchPos(i, b.length), w = Math.min(44, q[2] - 4); c.fillStyle = i >= DATA.config.maxBench ? '#8d2140' : '#271826'; c.fillRect(Math.round(q[0] - w / 2), v.h + 6, w, F.BENCH - 10); }
+    for (let i = 0; i < Math.max(6, b.length); i++) { const q = F.benchPos(i, b.length), w = Math.min(44, q[2] - 4); c.fillStyle = i >= G.Run.maxBench(G.run) ? '#8d2140' : '#271826'; c.fillRect(Math.round(q[0] - w / 2), v.h + 6, w, F.BENCH - 10); }
     for (const u of G.run.units.slice().sort((p, q) => (p.pos === null ? 9 : p.pos % 4) - (q.pos === null ? 9 : q.pos % 4))) if (!F.hidden.has(u.uid) && !(d && d.u === u)) { const p = F.place(u); if (u.pos !== null) F.drawUnit(c, u, p[0], p[1] + 4.8 * s, v.d); else F.drawUnit(c, u, p[0], v.h + F.BENCH - 9, G.Art.dot(34 / 32, G.dpr)); }
     Object.values(DATA.rows).forEach((n, i) => F.text(c, n, v.X(82 + i * 16), Math.max(8, v.Y(1.6)), 12, '#fff6dc'));
-    F.text(c, '出撃 ' + G.Run.field(G.run).filter(u => !F.hidden.has(u.uid)).length + '/' + DATA.config.maxField, F.w - F.padR - 8, 14, 14, '#ffd84a', 'right');
+    F.text(c, '出撃 ' + G.Run.field(G.run).filter(u => !F.hidden.has(u.uid)).length + '/' + G.Run.maxField(G.run), F.w - F.padR - 8, 14, 14, '#ffd84a', 'right');
     F.drawInfo(c, v);
     F.drawFx(c, v);
-    if (d) F.drawUnit(c, d.u, d.x, d.y + 4, v.d);
+    if (d) { const r = G.Battle.range(d.u, G.run); c.save(); c.beginPath(); c.rect(0, 0, F.w, v.h); c.clip(); F.rangeRing(c, v, d.x, d.y, r); c.restore(); F.drawUnit(c, d.u, d.x, d.y + 4, v.d); F.text(c, '攻撃範囲 ' + r, Math.max(50, Math.min(F.w - 50, d.x)), Math.max(12, d.y - 40), 13, '#ffd84a'); }
   },
   drawUnit(c, u, x, y, d) {
     const F = G.FieldView, k = G.Run.rank(u); G.Art.stand(c, u.id, x, y, d, Math.floor(F.clock * 2 + u.uid * 0.5) % 2, 'u');
     F.text(c, k, x + 14 * d, y - 5, 12, F.RANK[k]);
     F.aura(c, G.Run.awakened(u).length, x, y, d);
     if (u.lv > 1) F.text(c, String(u.lv), x - 14 * d, y - 5, 12, '#ffffff');
+    if (u.grade) F.text(c, DATA.grades[u.grade].name, x, y + 5, 11, DATA.grades[u.grade].color);
     if (G.Run.canPromote(u) && Math.floor(F.clock * 3) % 3) F.text(c, '昇格!', x, y - 34 * d, 12, '#ffd84a');
   },
   // 覚醒した仲間は、足元から光の粒が立ちのぼる
@@ -172,7 +184,7 @@ G.FieldView = {
     for (let i = 0; i < 9; i++) F.fx.push({ k: 'coin', x: p.x, y: p.y, vx: (Math.random() - 0.5) * 130, vy: -90 - Math.random() * 110, t: 0, life: 0.8 });
   },
   drawBattle(c, v, alpha) {
-    const F = G.FieldView, b = F.battle, bars = [];
+    const F = G.FieldView, b = F.battle, bars = [], fo = b.list.find(o => o.id === F.focus); if (fo) F.rangeRing(c, v, v.X(fo.y), v.Y(fo.x), fo.range);
     for (const o of b.list.slice().sort((p, q) => p.x - q.x)) {
       const l = F.lunge[o.id], seen = o.py !== undefined, wy = (seen ? o.py + (o.y - o.py) * alpha : o.y) + (l ? l.dy : 0), wx = seen ? o.px + (o.x - o.px) * alpha : o.x;
       const x = v.X(wy), y = v.Y(wx) + v.s * 4, move = seen && Math.abs(o.y - o.py) + Math.abs(o.x - o.px) > 0.05;
@@ -181,6 +193,7 @@ G.FieldView = {
       G.Art.stand(c, o.key, x, y, v.d, f, o.side); if (o.wake) F.aura(c, o.wake, x, y, v.d); if (o.slow > 0) { c.fillStyle = '#8fd8ff'; for (let i = -1; i < 2; i++) c.fillRect(Math.round(x + i * 6 * v.d), Math.round(y - v.d), 3 * v.d, v.d * 2); } bars.push([o, x, y - n * v.d * 0.98 - 3, n * v.d]);
     }
     for (const [o, x, y, w0] of bars) { const w = Math.round(Math.min(90, w0 * 0.72)), X = Math.round(x - w / 2), Y = Math.max(4, Math.round(y)); c.fillStyle = '#1d1320'; c.fillRect(X - 2, Y - 2, w + 4, 7); c.fillStyle = '#5a4560'; c.fillRect(X, Y, w, 3); c.fillStyle = o.side === 'u' ? '#62d66b' : '#ff5a68'; c.fillRect(X, Y, Math.ceil(w * Math.max(0, o.hp / o.max)), 3); }
+    for (const [o, x, y] of bars) if (o.elite) F.text(c, '精鋭', x, Math.max(14, y - 10), 11, '#ffd84a');
     F.drawFx(c, v);
     if (F.comboShow) { const p = F.comboShow.t; c.globalAlpha = Math.min(1, p * 3); F.text(c, F.comboShow.n + '連続撃破!', F.padL + (F.w - F.padL) * 0.5, v.h * 0.16, 22 + Math.min(10, F.comboShow.n) + (p > 0.85 ? 6 : 0), '#ffd84a'); c.globalAlpha = 1; }
   },
