@@ -3,8 +3,8 @@ var G = globalThis.G || (globalThis.G = {});
 
 G.Battle = {
   DT: 1 / 20,
-  W: 100, GOAL: 130,          // 横幅と、灯台のある縦位置
-  cell(i) { return { x: 14 + 24 * (i % 4), y: i < 4 ? 90 : 111 }; },
+  W: 100, GOAL: 130,          // 横幅と、城門のある縦位置
+  cell(i) { return { x: 14 + 24 * (i % 4), y: 82 + 16 * Math.floor(i / 4) }; },
 
   create(units, wave, seed) {
     const c = DATA.config, w = DATA.waves[wave - 1];
@@ -16,13 +16,12 @@ G.Battle = {
       const d = DATA.units[u.id], s = G.Run.stats(u), p = G.Battle.cell(u.pos), fx = DATA.traits[u.trait].fx;
       b.list.push({ id: b.nextId++, uid: u.uid, key: u.id, side: 'u', x: p.x, y: p.y, hx: p.x, hy: p.y, size: 9,
         hp: s.hp, max: s.hp, atk: s.atk, def: s.def, rate: s.rate, range: d.range, speed: d.speed,
-        skill: d.skill, fx, shield: Math.round(s.hp * (fx.startShield || 0)), cd: 0.4, n: 0, sk: 3, haste: 0, slow: 0,
+        skill: d.skill, fx, shield: Math.round(s.hp * (fx.startShield || 0)), cd: 0.4, n: 0, sk: d.skill === 'charge' ? 0 : 3, combo: 0, haste: 0, slow: 0,
         revived: false, dealt: 0 });
     }
     for (const [id, n, at, gap] of w.groups) for (let i = 0; i < n; i++) b.queue.push({ id, at: at + i * gap });
     b.queue.sort((a, z) => a.at - z.at);
     b.total = b.queue.length;
-    b.aura = b.list.some(u => u.skill === 'bell') ? 1.12 : 1;
     return b;
   },
 
@@ -37,12 +36,11 @@ G.Battle = {
     if (to.hp <= 0) return;
     let k = 1, crit = false;
     if (from.side === 'u') {
-      k *= b.aura;
       if (from.fx.execute && to.hp / to.max <= 0.3) k *= 1 + from.fx.execute;
       if (from.fx.opener && to.hp >= to.max) k *= 1 + from.fx.opener;
       if (from.fx.crit && b.r.next() < from.fx.crit) { k *= 2; crit = true; }
     } else if (b.t > DATA.config.rageStart) k *= 1 + (b.t - DATA.config.rageStart) * 0.05;
-    let dmg = Math.max(1, Math.round(raw * k * 100 / (100 + to.def)));
+    let dmg = Math.max(1, Math.round(raw * k * 100 / (100 + (kind === 'magic' ? 0 : to.def))));
     b.events.push({ k: 'hit', kind, from: from.id, to: to.id, x: to.x, y: to.y, fx: from.x, fy: from.y, n: dmg, crit, side: to.side });
     const block = Math.min(to.shield, dmg);
     to.shield -= block;
@@ -74,6 +72,12 @@ G.Battle = {
     if (!quiet) b.events.push({ k: 'heal', x: u.x, y: u.y, n: v });
   },
 
+  // 決闘者は、近くまで来た中で一番強い敵を選ぶ
+  strongest(from, list) {
+    const near = list.filter(o => o.y > 38 && o.ai !== 'runner');
+    return near.length ? near.reduce((p, o) => o.max > p.max || (o.max === p.max && o.id < p.id) ? o : p) : G.Battle.nearest(from, list);
+  },
+
   nearest(from, list) {
     let best = null, bd = 1e9;
     for (const o of list) {
@@ -98,8 +102,23 @@ G.Battle = {
       for (const o of foes) if (o.hp > 0 && (o === target || Math.hypot(o.x - target.x, o.y - target.y) <= r))
         G.Battle.hurt(b, a, o, boost * (o === target ? 1 : k), kind);
     };
-    if (a.skill === 'cleave' && a.n % 3 === 0) area(16, 0.8, 'melee');
-    else if (a.skill === 'splash') area(16, 0.7, 'fire');
+    if (a.skill === 'pierce') {
+      // 槍の届く一直線にいる敵をまとめて突く
+      const dx = target.x - a.x, dy = target.y - a.y, d = Math.hypot(dx, dy) || 1, len = Math.max(d, a.range) + 12;
+      b.events.push({ k: 'thrust', x: a.x, y: a.y, tx: a.x + dx / d * len, ty: a.y + dy / d * len });
+      for (const o of foes) {
+        const ox = o.x - a.x, oy = o.y - a.y, along = (ox * dx + oy * dy) / d, off = Math.abs(ox * dy - oy * dx) / d;
+        if (o === target || (along > 0 && along <= len && off <= 5 + o.size * 0.25)) G.Battle.hurt(b, a, o, boost * (o === target ? 1 : 0.8), 'melee');
+      }
+    } else if (a.skill === 'charge' && a.charged) {
+      a.charged = false; a.sk = 8;
+      b.events.push({ k: 'area', x: target.x, y: target.y, r: 12, side: 'u' });
+      G.Battle.hurt(b, a, target, boost * 2.5, 'smash');
+      target.y -= target.size > 14 ? 2 : 9; target.cd += 0.5;
+    } else if (a.skill === 'duel') {
+      a.combo = a.foe === target.id ? Math.min(6, a.combo + 1) : 0; a.foe = target.id;
+      G.Battle.hurt(b, a, target, boost * (1 + a.combo * 0.1), 'melee');
+    } else if (a.skill === 'magic') G.Battle.hurt(b, a, target, boost, 'magic');
     else if ((a.skill === 'smash' || a.skill === 'summon') && a.n % 3 === 0) area(20, 0.7, 'smash');
     else if (a.skill === 'snipe') G.Battle.hurt(b, a, target, boost * (a.n % 4 === 0 ? 2 : 1), 'arrow');
     else G.Battle.hurt(b, a, target, boost, a.range > 20 ? 'shot' : 'melee');
@@ -127,16 +146,16 @@ G.Battle = {
       a.sk -= dt;
       if (a.sk <= 0) {
         if (a.skill === 'guard') { a.sk = 6; a.shield = Math.max(a.shield, Math.round(a.max * 0.18)); b.events.push({ k: 'shield', x: a.x, y: a.y }); }
-        else if (a.skill === 'bell') { a.sk = 7; for (const o of us) o.haste = 3; b.events.push({ k: 'bell', x: a.x, y: a.y }); }
+        else if (a.skill === 'charge') a.charged = true;
         else if (a.skill === 'summon') {
           a.sk = 9;
-          for (const s of [-1, 1]) { G.Battle.spawn(b, 'shizuku', a.x + s * 18, a.y); b.total++; }
+          for (const s of [-1, 1]) { G.Battle.spawn(b, DATA.enemies[a.key].summon, a.x + s * 18, a.y); b.total++; }
           b.events.push({ k: 'call', x: a.x, y: a.y });
         } else a.sk = 1e9;
       }
 
       const runs = a.ai === 'runner' || (a.side === 'e' && !foes.length);
-      const target = runs ? null : G.Battle.nearest(a, foes);
+      const target = runs ? null : a.skill === 'duel' && foes.length ? G.Battle.strongest(a, foes) : G.Battle.nearest(a, foes);
       const dist = target ? Math.hypot(target.x - a.x, target.y - a.y) - (target.size + a.size) * 0.3 : 1e9;
       const reach = target && dist <= a.range;
 
@@ -151,12 +170,12 @@ G.Battle = {
         if (go) { if (!reach) { const d = Math.hypot(go.x - a.x, go.y - a.y) || 1; mx = (go.x - a.x) / d; my = (go.y - a.y) / d; } }
         else { const dx = a.hx - a.x, dy = a.hy - a.y, d = Math.hypot(dx, dy); if (d > 1) { mx = dx / d; my = dy / d; } }
       }
-      const v = a.speed * spd * (a.side === 'e' && !us.length ? 3 : 1);
+      const v = a.speed * spd * (a.charged ? 2.6 : 1) * (a.side === 'e' && !us.length ? 3 : 1);
       a.x += mx * v * dt; a.y += my * v * dt;
       // 重なりすぎを防ぐ
       if (a.speed && (mx || my || a.side === 'e')) for (const o of mine) {
         if (o === a || o.hp <= 0) continue;
-        const dx = a.x - o.x, dy = a.y - o.y, d = Math.hypot(dx, dy), min = (a.size + o.size) * 0.5;
+        const dx = a.x - o.x, dy = a.y - o.y, d = Math.hypot(dx, dy), min = (a.size + o.size) * 0.62;
         if (d < min) { const s = (min - d) * 0.15; a.x += (d ? dx / d : (a.id > o.id ? 1 : -1)) * s; a.y += (d ? dy / d : 0) * s * 0.4; }
       }
       a.x = Math.max(5, Math.min(95, a.x));
@@ -179,7 +198,7 @@ G.Battle = {
     const liveU = b.list.some(o => o.side === 'u'), liveE = b.list.some(o => o.side === 'e');
     if (!liveU && b.wipedAt === null) { b.wipedAt = b.t; b.events.push({ k: 'wipe' }); }
     if (!liveU) {
-      // 全滅後は、残った敵がそのまま灯台へ進む(まだ出ていない敵もすぐに出る)
+      // 全滅後は、残った敵がそのまま城門へ進む(まだ出ていない敵もすぐに出る)
       for (const q of b.queue) q.at = Math.min(q.at, b.t + 0.3);
       if (!liveE && !b.queue.length) b.result = 'lose';
     } else if (!liveE && !b.queue.length) b.result = 'win';

@@ -5,13 +5,13 @@ for (const f of ['data/config.js', 'data/units.js', 'data/traits.js', 'data/enem
   vm.runInThisContext(fs.readFileSync(path.join(root, f), 'utf8'), { filename: f });
 
 // 普通の人くらいの判断をする自動プレイ
-const ROLE = { ikari: 1.25, hokiri: 1.1, shibuki: 1.1, hidane: 1.1, shinju: 1.05, kane: 0.95 };
+const ROLE = { senshi: 1.15, yumi: 1.1, yari: 1.05, mahou: 1.1, kihei: 1.0, kettou: 1.05 };
 function score(u) { return ROLE[u.id] * (u.roll.hp + u.roll.atk + u.roll.rate) / 3 * (1 + 0.3 * (u.lv - 1)); }
 
 function arrange(run) {
   const left = run.units.slice().sort((a, b) => score(b) - score(a)), team = [];
   const take = f => { const i = left.findIndex(f); if (i >= 0 && team.length < DATA.config.maxField) team.push(left.splice(i, 1)[0]); };
-  take(u => u.id === 'ikari'); take(u => u.id === 'hokiri'); take(u => u.id === 'shinju');
+  take(u => u.id === 'senshi'); take(u => DATA.units[u.id].row === 'back');
   while (left.length && team.length < DATA.config.maxField) {
     // 同じ仲間ばかりにならないように選ぶ
     left.sort((a, b) => score(b) * 0.85 ** team.filter(t => t.id === b.id).length - score(a) * 0.85 ** team.filter(t => t.id === a.id).length);
@@ -23,7 +23,7 @@ function arrange(run) {
 
 function prepare(run) {
   const wilds = () => { while (run.wildChoices) {
-    const want = ['ikari', 'shinju', 'hokiri', 'shibuki', 'hidane', 'kane'].find(id => !run.units.some(u => u.id === id)) || 'shibuki';
+    const want = ['senshi', 'mahou', 'yumi', 'yari', 'kettou', 'kihei'].find(id => !run.units.some(u => u.id === id)) || 'yumi';
     G.Run.chooseWild(run, want); } };
   const trim = () => { while (run.units.length > 10) {
     arrange(run); const w = G.Run.bench(run).sort((a, b) => score(a) - score(b))[0]; G.Run.sell(run, w.uid); } };

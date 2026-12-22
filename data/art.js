@@ -1,20 +1,13 @@
-// 絵の設定。images フォルダに画像を入れて img に 'images/ikari.png' のように書くと、
-// 絵文字の代わりにその画像が使われます(正方形の透過PNGがおすすめ)。
+// 絵の差し替え。images フォルダに画像を入れ、たとえば senshi: 'images/senshi.png' と書くと
+// その画像に変わります(正方形の透過PNGがおすすめ)。null のときは js/figures.js の絵を使います。
 var DATA = globalThis.DATA || (globalThis.DATA = {});
 DATA.art = {
-  ikari:   { emoji: '⚓', img: null },
-  hokiri:  { emoji: '⛵', img: null },
-  shibuki: { emoji: '🏹', img: null },
-  shinju:  { emoji: '🐚', img: null },
-  hidane:  { emoji: '🔥', img: null },
-  kane:    { emoji: '🔔', img: null },
-  wild:    { emoji: '🌟', img: null },
-  shizuku: { emoji: '💧', img: null },
-  hane:    { emoji: '🦇', img: null },
-  kokai:   { emoji: '🪨', img: null },
-  kaze:    { emoji: '🌪️', img: null },
-  sumi:    { emoji: '🦑', img: null },
-  moya:    { emoji: '👁️', img: null },
-  hasami:  { emoji: '🦀', img: null },
-  nushi:   { emoji: '👹', img: null }
+  // 仲間
+  senshi: null, yumi: null, yari: null, mahou: null, kihei: null, kettou: null,
+  // ジョーカー
+  wild: null,
+  // 敵
+  goblin: null, wolf: null, orc: null, thief: null, slinger: null, shaman: null, sapling: null, boar: null, treant: null,
+  // ライフの印
+  life: null
 };

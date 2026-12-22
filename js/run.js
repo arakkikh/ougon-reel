@@ -29,7 +29,7 @@ G.Run = {
   create(seed) {
     seed = seed >>> 0;
     const run = {
-      v: 1, seed, wave: 1, gold: DATA.config.startGold, lives: DATA.config.startLives,
+      v: 2, seed, wave: 1, gold: DATA.config.startGold, lives: DATA.config.startLives,
       spins: 0, totalSpins: 0, everHit: false, miss: 0, nudgeLeft: DATA.config.nudgePerWave,
       units: [], nextUid: 1, wildChoices: 0, grid: null, hits: [],
       spinState: (seed ^ 0x51ED270B) >>> 0, unitState: (seed ^ 0x2C1B3C6D) >>> 0,
@@ -163,10 +163,10 @@ G.Run = {
     return u;
   },
 
-  // マスは 0〜3 が前衛、4〜7 が後衛。中央寄りから埋める
+  // マスは 0〜3 が前衛、4〜7 が中衛、8〜11 が後衛。中央寄りから埋める
   freeCell(run, row) {
-    const front = [1, 2, 0, 3], back = [5, 6, 4, 7];
-    const order = row === 'front' ? front.concat(back) : back.concat(front);
+    const front = [1, 2, 0, 3], mid = [5, 6, 4, 7], back = [9, 10, 8, 11];
+    const order = row === 'front' ? [...front, ...mid, ...back] : row === 'mid' ? [...mid, ...front, ...back] : [...back, ...mid, ...front];
     const p = order.find(i => !run.units.some(u => u.pos === i));
     return p === undefined ? null : p;
   },
@@ -194,7 +194,7 @@ G.Run = {
 
   stats(u) {
     const d = DATA.units[u.id], fx = DATA.traits[u.trait].fx, c = DATA.config;
-    const g = 1 + c.levelGrowth * (u.lv - 1);
+    const g = (1 + c.levelGrowth * (u.lv - 1)) * DATA.grades[d.grade].mul;
     return {
       hp: Math.round(d.hp * u.roll.hp * g * (1 + (fx.hpPct || 0))),
       atk: Math.round(d.atk * u.roll.atk * g * (1 + (fx.atkPct || 0)) * 10) / 10,
@@ -203,11 +203,11 @@ G.Run = {
     };
   },
 
-  // 能力のばらつきを1〜5つ星で表す
-  stars(u) {
+  // 能力のばらつきを「素質」S〜D で表す(星は昇格の段階に使う)
+  rank(u) {
     const c = DATA.config, avg = (u.roll.hp + u.roll.atk + u.roll.rate) / 3;
     const p = (avg - c.rollMin) / (c.rollMax - c.rollMin);
-    return p < 0.3 ? 1 : p < 0.45 ? 2 : p < 0.6 ? 3 : p < 0.75 ? 4 : 5;
+    return p < 0.3 ? 'D' : p < 0.45 ? 'C' : p < 0.6 ? 'B' : p < 0.75 ? 'A' : 'S';
   },
 
   battleBlock(run) {

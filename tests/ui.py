@@ -26,7 +26,7 @@ with sync_playwright() as p:
     while g.evaluate("G.Run.spinBlock(G.run)===null"):
         g.locator('#spin').tap(); g.wait_for_timeout(700)
         if spun == 0: shot('3spin')
-        idle(); spun += 1; g.wait_for_timeout(60); shot(f'4stop{spun}'); wild()
+        idle(); spun += 1; g.wait_for_timeout(250); shot(f'4stop{spun}'); wild()
     ok(spun == 3 and g.evaluate("G.run.gold") == 50, '500Gで3回回せる')
     n = g.evaluate("G.run.units.length"); ok(n >= 1, f'仲間が来た {n}体')
     o = g.evaluate("G.SlotView.options[0]||null")
@@ -36,7 +36,7 @@ with sync_playwright() as p:
         ok(g.evaluate("G.run.units.length") == n + len(o['hits']), 'ナッジで予告どおり召喚')
     g.wait_for_timeout(2500)
     # ドラッグで空きマスへ
-    q = g.evaluate("()=>{const F=G.FieldView,v=F.view(),u=G.Run.field(G.run)[0],i=[0,1,2,3,4,5,6,7].find(i=>!G.run.units.some(x=>x.pos===i)),a=F.place(u),p=G.Battle.cell(i),r=F.cv.getBoundingClientRect();return{uid:u.uid,i,ax:a[0]+r.x,ay:a[1]+r.y,bx:v.x(p.x)+r.x,by:v.y(p.y)+r.y}}")
+    q = g.evaluate("()=>{const F=G.FieldView,v=F.view(),u=G.Run.field(G.run)[0],i=[...Array(12).keys()].find(i=>!G.run.units.some(x=>x.pos===i)),a=F.place(u),p=G.Battle.cell(i),r=F.cv.getBoundingClientRect();return{uid:u.uid,i,ax:a[0]+r.x,ay:a[1]+r.y,bx:v.x(p.x)+r.x,by:v.y(p.y)+r.y}}")
     g.mouse.move(q['ax'], q['ay']); g.mouse.down(); g.mouse.move((q['ax'] + q['bx']) / 2, q['by']); g.mouse.move(q['bx'], q['by']); g.wait_for_timeout(80); shot('7drag'); g.mouse.up()
     ok(g.evaluate("u=>G.run.units.find(x=>x.uid===u).pos", q['uid']) == q['i'], 'ドラッグで配置')
     g.touchscreen.tap(q['bx'], q['by']); g.wait_for_timeout(300); shot('8sheet'); ok(g.locator('.rows').is_visible(), '押すと詳細'); g.locator('[data-a=x]').tap()
@@ -48,12 +48,12 @@ with sync_playwright() as p:
     a = g.evaluate("JSON.stringify(G.run)"); g.reload(); g.wait_for_timeout(300); shot('12resume'); g.locator('[data-a=c]').tap()
     ok(g.evaluate("JSON.stringify(G.run)") == a, '再開で同じ状態に戻る')
     # 後半の混み合った場面を作って撮る
-    g.evaluate("()=>{const r=G.Run.create(99);r.wave=9;['ikari','hokiri','shibuki','shinju','hidane','kane','ikari','shibuki'].forEach(i=>G.Run.summon(r,i));G.run=r;Object.assign(r,{fresh:true});}")
+    g.evaluate("()=>{const r=G.Run.create(99);r.wave=9;['senshi','kettou','yari','kihei','yumi','mahou','senshi','yumi'].forEach(i=>G.Run.summon(r,i));G.run=r;Object.assign(r,{fresh:true});}")
     g.locator('#menu').tap(); g.locator('[data-a=x]').tap(); g.evaluate("G.FieldView.onDrop(G.run.units[0],G.run.units[0].pos)"); g.wait_for_timeout(200); shot('13full')
     g.locator('#go').tap(); g.locator('[data-s="1"]').tap(); g.wait_for_timeout(6500); shot('14late')
     g.locator('#skip').tap(); g.wait_for_timeout(700); shot('15end'); ok(g.locator('.rows').is_visible(), '結果へ飛ばせる')
     # ボス全滅で終了する
-    g.evaluate("()=>{const r=G.Run.create(3);r.wave=10;G.Run.summon(r,'kane');G.run=r;G.Save.write('run',r);}"); g.reload(); g.locator('[data-a=c]').tap(); g.locator('#go').tap(); g.wait_for_timeout(3000); shot('16boss'); g.locator('#skip').tap(); g.wait_for_timeout(700); shot('17over')
-    ok(g.evaluate("localStorage.getItem('tomoshibi.run')") is None and g.evaluate("G.run.over") == 'lose', 'ボスに全滅で終了し、保存も消える')
+    g.evaluate("()=>{const r=G.Run.create(3);r.wave=10;G.Run.summon(r,'kihei');G.run=r;G.Save.write('run',r);}"); g.reload(); g.locator('[data-a=c]').tap(); g.locator('#go').tap(); g.wait_for_timeout(3000); shot('16boss'); g.locator('#skip').tap(); g.wait_for_timeout(700); shot('17over')
+    ok(g.evaluate("localStorage.getItem('ougon.run')") is None and g.evaluate("G.run.over") == 'lose', 'ボスに全滅で終了し、保存も消える')
     b.close()
 print('問題', errs or 'なし'); sys.exit(bool(errs))

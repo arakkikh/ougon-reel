@@ -6,6 +6,10 @@
   G.Audio.on = set.sound;
   const saveSet = () => G.Save.write('settings', set);
   let acc = 0, prev = 0, ending = 0, warned = false;
+  const LOGO = '<div class="logo"><svg viewBox="0 0 320 128" role="img" aria-label="黄金リールの王国"><defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3b8"/><stop offset=".5" stop-color="#f5c044"/><stop offset="1" stop-color="#b06f12"/></linearGradient></defs>' +
+    '<path d="M122 44 L114 10 L138 26 L160 2 L182 26 L206 10 L198 44 Z" fill="url(#lg)" stroke="#4a2408" stroke-width="4" stroke-linejoin="round"/><circle cx="160" cy="31" r="6" fill="#d2433f" stroke="#4a2408" stroke-width="2"/><circle cx="138" cy="35" r="4" fill="#3d9a5a" stroke="#4a2408" stroke-width="2"/><circle cx="182" cy="35" r="4" fill="#3d9a5a" stroke="#4a2408" stroke-width="2"/>' +
+    '<rect x="10" y="44" width="300" height="60" rx="14" fill="#8f1f33" stroke="url(#lg)" stroke-width="6"/>' + [22, 298].map(x => [56, 74, 92].map(y => '<circle cx="' + x + '" cy="' + y + '" r="2.6" fill="#fff6c8"/>').join('')).join('') +
+    '<text x="160" y="86" text-anchor="middle" font-size="31" font-weight="800" fill="url(#lg)" stroke="#3a0d14" stroke-width="5" paint-order="stroke" stroke-linejoin="round">黄金リールの王国</text></svg></div>';
   const KIND = { normal: '通常', strong: '強敵', boss: 'ボス' };
 
   // ---- 共通の部品 ----
@@ -19,18 +23,18 @@
     const t = $('toast'); while (t.children.length > 2) t.firstChild.remove(); t.append(d); setTimeout(() => d.remove(), ms || 2200);
   }
   const say = m => note(m, true, 2000);
-  const starText = u => '★'.repeat(G.Run.stars(u)) + '☆'.repeat(5 - G.Run.stars(u));
+  const rankText = u => '素質' + G.Run.rank(u);
 
   // ---- 表示の更新 ----
   function refresh() {
     const r = G.run, w = DATA.waves[r.wave - 1], busy = S.mode !== 'idle';
     $('wave').innerHTML = 'ウェーブ ' + r.wave + '<small>/' + C.lastWave + '</small>';
-    $('lives').innerHTML = Array.from({ length: C.startLives }, (_, i) => '<span class="' + (i < r.lives ? '' : 'off') + '">🏮</span>').join('');
+    $('lives').innerHTML = Array.from({ length: C.startLives }, (_, i) => '<span class="' + (i < r.lives ? '' : 'off') + '">' + G.Art.html('life', 19) + '</span>').join('');
     $('gold').innerHTML = r.gold + '<small>G</small>';
     const sum = {}; for (const g of w.groups) sum[g[0]] = (sum[g[0]] || 0) + g[1];
     $('fore').className = w.type;
     $('fore').innerHTML = '<span class="kind">' + (w.type === 'normal' ? '次の敵' : KIND[w.type]) + '</span>' +
-      Object.keys(sum).map(k => '<span class="e">' + G.Art.html(k, 22) + sum[k] + '</span>').join('') + '<span class="more">くわしく</span>';
+      Object.keys(sum).map(k => '<span class="e">' + G.Art.html(k, 30) + sum[k] + '</span>').join('') + '<span class="more">くわしく</span>';
     const sure = G.Run.guaranteed(r), left = r.everHit ? 0 : C.openingGuarantee - r.totalSpins;
     S.options = busy ? [] : G.Run.nudgeOptions(r);
     // 回っている間は結果が先に分からないよう、前の表示のままにする
@@ -46,8 +50,8 @@
   // ---- スロット ----
   function afterStop(res) {
     for (const u of res.summoned) {
-      F.hidden.delete(u.uid);
-      note(G.Art.html(u.id, 26) + '<b>' + DATA.units[u.id].name + '</b><span class="st">' + starText(u) + '</span><span class="tr">' + DATA.traits[u.trait].name + (u.pos === null ? '・控えへ' : '') + '</span>');
+      F.hidden.delete(u.uid); F.welcome(u);
+      note(G.Art.html(u.id, 26) + '<b>' + DATA.units[u.id].name + '</b><span class="st">' + rankText(u) + '</span><span class="tr">' + DATA.traits[u.trait].name + (u.pos === null ? '・控えへ' : '') + '</span>');
     }
     if (res.hits.length > 1) note('<b>' + res.hits.length + 'ライン同時!</b>', true, 1600);
     refresh();
@@ -72,8 +76,8 @@
     S.nudge(old, reel, dir, res.grid, res.hits, () => afterStop(res)); refresh();
   };
   function chooseWild() {
-    modal('<h2>ワイルドが揃った</h2><p>好きな仲間を1体呼べます。</p><div class="grid">' + Object.keys(DATA.units).map(id =>
-      '<button data-a="' + id + '">' + G.Art.html(id, 38) + DATA.units[id].name + '<small>' + DATA.units[id].role + '</small></button>').join('') + '</div>',
+    modal('<h2>ジョーカーが揃った</h2><p>好きな仲間を1体呼べます。</p><div class="grid">' + Object.keys(DATA.units).map(id =>
+      '<button data-a="' + id + '">' + G.Art.html(id, 38) + DATA.units[id].name + '<small>' + DATA.rows[DATA.units[id].row] + '・' + DATA.units[id].role + '</small></button>').join('') + '</div>',
       Object.fromEntries(Object.keys(DATA.units).map(id => [id, () => { close(); const u = G.Run.chooseWild(G.run, id); if (u) afterStop({ summoned: [u], hits: [] }); }])));
   }
 
@@ -84,7 +88,7 @@
     const d = DATA.units[u.id], s = G.Run.stats(u), t = DATA.traits[u.trait];
     const pc = k => { const v = Math.round(u.roll[k] * 100 - 100); return ' <small class="' + (v >= 0 ? 'up' : 'down') + '">' + (v >= 0 ? '+' : '') + v + '%</small>'; };
     let sure = false;
-    modal('<div class="head">' + G.Art.html(u.id, 46) + '<div><h2>' + d.name + '</h2><small>' + d.role + '・' + DATA.factions[d.faction].name + '陣営 <span class="st">' + starText(u) + '</span></small></div></div>' +
+    modal('<div class="head">' + G.Art.html(u.id, 46) + '<div><h2>' + d.name + '</h2><small>' + '<span class="st">' + '★'.repeat(d.tier) + '</span> ' + DATA.rows[d.row] + '・' + d.role + ' <span class="st">' + rankText(u) + '</span></small></div></div>' +
       '<p>' + d.text + '</p><div class="rows"><div><span>体力</span><b>' + s.hp + pc('hp') + '</b></div><div><span>攻撃</span><b>' + s.atk + pc('atk') + '</b></div><div><span>行動の速さ</span><b>' + s.rate + '回/秒' + pc('rate') + '</b></div><div><span>守り</span><b>' + s.def + '</b></div><div><span>' + t.name + '</span><b>' + t.text + '</b></div></div>' +
       '<button class="big warn" data-a="sell">売却 +' + C.sellPrice + 'G</button><button class="big main" data-a="x">閉じる</button>', {
         x: close, sell: b => { if (!sure) { sure = true; b.textContent = 'もう一度押すと売却します'; return; } const m = G.Run.sell(G.run, u.uid); close(); if (m) say(m); refresh(); } });
@@ -115,13 +119,13 @@
     G.Audio.play(res.over === 'lose' || !res.win ? 'lose' : 'win');
     const lost = before - G.run.lives, best = b.list.filter(o => o.side === 'u').sort((x, y) => y.dealt - x.dealt)[0];
     const rows = '<div class="rows"><div><span>倒した敵</span><b>' + b.kills + '/' + b.total + '</b></div>' +
-      (b.passed ? '<div><span>灯台まで抜けた敵</span><b class="down">' + b.passed + '体</b></div>' : '') +
+      (b.passed ? '<div><span>城門を抜けた敵</span><b class="down">' + b.passed + '体</b></div>' : '') +
       (!res.over && lost ? '<div><span>ライフ</span><b class="down">' + before + ' → ' + G.run.lives + '</b></div>' : '') +
       (best && best.dealt ? '<div><span>一番の活躍</span><b>' + DATA.units[best.key].name + '</b></div>' : '') +
       (!res.over ? '<div><span>報酬' + (res.win ? '' : '(全滅のため半分)') + '</span><b class="up">+' + (res.gold + res.bonus) + 'G</b></div>' : '') + '</div>';
     if (res.over) {
       const clear = res.over === 'clear', type = DATA.waves[res.wave - 1].type;
-      modal('<h2>' + (clear ? '夜明けまで守りきった' : '灯が消えた') + '</h2><p>' + (clear ? '第1段階の全' + C.lastWave + 'ウェーブをクリアしました。' : type !== 'normal' && !res.win ? KIND[type] + 'に全滅したため、ウェーブ' + res.wave + 'で終了です。' : 'ウェーブ' + res.wave + 'でライフがなくなりました。') + '</p>' + rows +
+      modal('<h2>' + (clear ? '森を守りきった' : '城門が破られた') + '</h2><p>' + (clear ? '森の全' + C.lastWave + 'ウェーブをクリアしました。' : type !== 'normal' && !res.win ? KIND[type] + '戦で全滅したため、ウェーブ' + res.wave + 'で終了です。' : 'ウェーブ' + res.wave + 'でライフがなくなりました。') + '</p>' + rows +
         '<button class="big main" data-a="n">もう一度はじめる</button><button class="big" data-a="t">タイトルへ</button>', { n: fresh, t: title });
     } else modal('<h2>' + (res.win ? (lost ? '勝ったが、抜けられた' : '守りきった') : '全滅した') + '</h2>' + rows + '<button class="big main" data-a="n">ウェーブ' + G.run.wave + 'の準備へ</button>', { n: () => { close(); prepare(); } });
   }
@@ -137,8 +141,8 @@
   }
   function title() {
     const s = G.Save.run(); if (!G.run || G.run.over) { G.run = G.Run.create(1); } prepare();
-    modal('<h1>灯守りリール</h1><p>夜の霧から影が生まれ、岬の灯を消しにやってくる。古い回転機械で仲間を呼び、灯台を守ろう。</p>' +
-      '<p>同じ絵柄を3つ揃えると仲間が来ます。仲間はドラッグで並べ替えられます。灯台まで抜けた敵の数だけ🏮が減ります。</p>' +
+    modal(LOGO + '<p>森の奥から魔物の軍勢が迫る。王国に残された切り札は、城の地下に眠る黄金の巨大スロットマシン。リールを回して兵士を召喚し、城門を守れ。</p>' +
+      '<p>同じ絵柄を3つ揃えると兵士が来ます。ドラッグで並べ替えられます。城門を抜けた敵の数だけライフが減ります。</p>' +
       (s ? '<button class="big main" data-a="c">つづきから(ウェーブ' + s.wave + ')</button><button class="big" data-a="n">はじめから</button>' : '<button class="big main" data-a="n">はじめる</button>'), {
         c: () => { G.Audio.unlock(); G.run = s; close(); prepare(); },
         n: b => { G.Audio.unlock(); if (s && b.dataset.ok !== '1') { b.dataset.ok = '1'; b.textContent = '今の記録を消してはじめる'; return; } fresh(); } });

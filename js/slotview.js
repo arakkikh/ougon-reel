@@ -2,7 +2,7 @@
 var G = globalThis.G || (globalThis.G = {});
 G.SlotView = {
   W: 236, H: 214, AH: 28, CW: 72, CH: 50, FX: 10, FY: 32,
-  reels: null, mode: 'idle', t: 0, lines: [], options: [], done: null, clock: 0, shake: 0,
+  reels: null, mode: 'idle', t: 0, lines: [], options: [], done: null, clock: 0, shake: 0, coins: [],
 
   init(canvas) {
     const S = G.SlotView; S.cv = canvas; S.c = canvas.getContext('2d');
@@ -44,6 +44,7 @@ G.SlotView = {
 
   update(dt) {
     const S = G.SlotView; S.clock += dt; S.t += dt; S.shake = Math.max(0, S.shake - dt * 3);
+    S.coins = S.coins.filter(o => { o.t += dt; o.x += o.vx * dt; o.y += o.vy * dt; o.vy += 520 * dt; return o.y < S.H + 10; });
     if (S.mode === 'spin') {
       let all = true;
       S.reels.forEach((r, i) => {
@@ -61,7 +62,8 @@ G.SlotView = {
       }
     } else if (S.mode === 'show') {
       const n = Math.min(S.pending.length - 1, Math.floor(S.t / 0.34));
-      if (n > S.shown) { S.shown = n; S.lines = S.pending.slice(0, n + 1); G.Audio.play('line', n); S.shake = 0.6 + n * 0.3; }
+      if (n > S.shown) { S.shown = n; S.lines = S.pending.slice(0, n + 1); G.Audio.play('line', n); S.shake = 0.6 + n * 0.3;
+        for (const q of G.LINES[S.pending[n].line]) { const p = S.center(q[0], q[1]); for (let i = 0; i < 7; i++) S.coins.push({ x: p[0], y: p[1], vx: (Math.random() - 0.5) * 210, vy: -90 - Math.random() * 170, t: Math.random() }); } }
       if (S.t > S.pending.length * 0.34 + 0.35) { S.mode = 'idle'; S.lines = S.pending; S.finish(); }
     }
     for (const r of S.reels) if (r.bump) r.bump = Math.max(0, r.bump - dt * 6);
@@ -75,7 +77,11 @@ G.SlotView = {
     c.setTransform(G.dpr, 0, 0, G.dpr, 0, 0); c.clearRect(0, 0, S.W, S.H);
     if (S.shake) c.translate((Math.random() - 0.5) * 7 * S.shake, (Math.random() - 0.5) * 7 * S.shake);
     // 台枠
-    c.fillStyle = S.tensed ? '#a8702a' : '#3a4f6e'; c.beginPath(); c.roundRect(S.FX - 6, S.FY - 4, w + 12, h + 8, 12); c.fill();
+    const gold = c.createLinearGradient(0, S.FY, 0, S.FY + h); gold.addColorStop(0, '#ffe08a'); gold.addColorStop(0.5, '#c98a1e'); gold.addColorStop(1, '#8a5510');
+    c.fillStyle = gold; c.beginPath(); c.roundRect(S.FX - 8, S.FY - 5, w + 16, h + 10, 12); c.fill(); c.lineWidth = 1.5; c.strokeStyle = '#5a3208'; c.stroke();
+    // 枠の電球。回転中や当たりでは速く光る
+    const fast = S.mode !== 'idle', step = Math.floor(S.clock * (S.tensed ? 16 : fast ? 9 : 2));
+    for (let i = 0; i < 9; i++) for (const sd of [0, 1]) { const on = (i + step + sd) % 3 === 0; c.beginPath(); c.arc(sd ? S.FX + w + 4 : S.FX - 4, S.FY + 8 + i * (h - 16) / 8, 2.6, 0, 7); c.fillStyle = on ? '#fffbe0' : '#a3201f'; c.fill(); }
     c.save(); c.beginPath(); c.roundRect(S.FX, S.FY, w, h, 7); c.clip();
     c.fillStyle = '#f3ead6'; c.fillRect(S.FX, S.FY, w, h);
     S.reels.forEach((r, i) => {
@@ -85,9 +91,9 @@ G.SlotView = {
         const sym = idx < 0 ? r.base : r.strip[idx]; if (!sym) continue;
         const y = S.FY + S.CH * (row - fr) + S.CH / 2 + (r.bump ? Math.sin(r.bump * 3.14) * 4 : 0);
         const u = DATA.units[sym];
-        c.fillStyle = u ? DATA.factions[u.faction].color + '38' : '#ffd34d90';
+        c.fillStyle = u ? G.Art.color(sym) + '4a' : '#ffd34d90';
         c.beginPath(); c.roundRect(x + 5, y - S.CH / 2 + 3, S.CW - 10, S.CH - 6, 9); c.fill();
-        G.Art.draw(c, sym, x + S.CW / 2, y, 34);
+        G.Art.draw(c, sym, x + S.CW / 2, y, 44);
       }
       if (i) { c.fillStyle = '#c9b994'; c.fillRect(x - 0.75, S.FY, 1.5, h); }
     });
@@ -110,13 +116,14 @@ G.SlotView = {
     for (let reel = 0; reel < 3; reel++) for (const dir of [-1, 1]) {
       const o = opts.find(q => q.reel === reel && q.dir === dir), x = S.FX + S.CW * reel + 4, y = dir < 0 ? 0 : S.H - S.AH + 2, bw = S.CW - 8, bh = S.AH - 3;
       const on = o && o === cur;
-      c.globalAlpha = o ? 1 : 0.35; c.fillStyle = on ? '#ffb84d' : o ? '#8a6428' : '#22344f';
+      c.globalAlpha = o ? 1 : 0.35; c.fillStyle = on ? '#f5c044' : o ? '#8a6428' : '#4a2c2a';
       c.beginPath(); c.roundRect(x, y, bw, bh, 8); c.fill();
-      c.fillStyle = on ? '#2b1900' : '#eef3fa'; const ax = x + bw / 2 - (o ? 13 : 0), ay = y + bh / 2;
+      c.fillStyle = on ? '#2b1900' : '#fbf3e2'; const ax = x + bw / 2 - (o ? 13 : 0), ay = y + bh / 2;
       c.beginPath(); c.moveTo(ax - 7, ay - dir * 4); c.lineTo(ax + 7, ay - dir * 4); c.lineTo(ax, ay + dir * 5); c.fill();
-      if (o) G.Art.draw(c, o.hits[0].sym, x + bw / 2 + 12, ay, 19);
+      if (o) G.Art.draw(c, o.hits[0].sym, x + bw / 2 + 12, ay, 23);
       c.globalAlpha = 1;
     }
+    for (const o of S.coins) { c.beginPath(); c.ellipse(o.x, o.y, 5.5 * Math.abs(Math.cos(o.t * 11)) + 1, 5.5, 0, 0, 7); c.fillStyle = '#ffd84a'; c.fill(); c.lineWidth = 1.3; c.strokeStyle = '#8a5a10'; c.stroke(); }
   },
   line(cells, col, w, alpha, dash) {
     const S = G.SlotView, c = S.c, p = cells.map(q => S.center(q[0], q[1]));
