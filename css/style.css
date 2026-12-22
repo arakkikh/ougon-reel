@@ -27,12 +27,12 @@ button { font:inherit; color:inherit; border:0; background:none; padding:0; touc
 #main { flex:1; min-height:0; display:flex; }
 #fieldWrap { flex:1; min-width:0; position:relative; overflow:hidden; } #field { position:absolute; left:0; top:0; width:100%; height:100%; touch-action:none; }
 #root.fighting #fieldWrap { margin-left:0; }
-#toast { position:absolute; left:calc(var(--l) + 8px); right:8px; bottom:7px; display:flex; flex-direction:column; align-items:center; gap:4px; pointer-events:none; }
+#toast { position:absolute; left:8px; right:calc(var(--r) + 8px); bottom:7px; display:flex; flex-direction:column; align-items:center; gap:4px; pointer-events:none; }
 .note { max-width:100%; min-height:36px; background:var(--edge); border:2px solid var(--amber); padding:3px 12px; font-size:15px; display:flex; align-items:center; gap:10px; animation:pop .18s steps(3); white-space:nowrap; }
 .note b { font-weight:400; } .note .st { color:var(--amber); font-size:14px; } .note .tr { color:var(--sub); font-size:14px; } .note.plain { border-color:var(--line); }
 @keyframes pop { from { transform:translateY(9px); } }
 
-#prep { flex:none; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:0 calc(var(--r) + 6px) var(--b) 6px; background:var(--panel); border-left:2px solid var(--amber); }
+#prep { flex:none; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:0 6px var(--b) calc(var(--l) + 6px); background:var(--panel); border-right:2px solid var(--amber); }
 #side { align-self:stretch; height:24px; display:flex; align-items:center; justify-content:space-between; padding:0 4px; font-size:13px; color:var(--sub); white-space:nowrap; }
 #side .hot { color:var(--amber); } #slot { display:block; touch-action:manipulation; }
 .dots i { display:inline-block; width:9px; height:9px; background:var(--edge); margin-left:4px; } .dots i.on { background:var(--amber); }

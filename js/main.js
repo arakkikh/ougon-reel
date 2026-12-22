@@ -11,7 +11,8 @@
   function layout() {
     const W = innerWidth, H = innerHeight, w = Math.max(W, H), h = Math.min(W, H), root = $('root'); G.rot = H > W;
     root.style.width = w + 'px'; root.style.height = h + 'px'; root.classList.toggle('rot', G.rot); root.style.transform = G.rot ? 'translateX(' + W + 'px) rotate(90deg)' : 'none';
-    F.padL = parseFloat(getComputedStyle($('top')).paddingLeft) - 10; F.padB = parseFloat(getComputedStyle($('prep')).paddingBottom) || 0;
+    const bar = getComputedStyle($('top')); // カメラ部分をよける。準備中は左にスロットがあるので戦場側の余白はいらない
+    F.padL = F.battle ? parseFloat(bar.paddingLeft) - 10 : 0; F.padR = parseFloat(bar.paddingRight) - 2; F.padB = parseFloat(getComputedStyle($('prep')).paddingBottom) || 0;
     S.resize(Math.floor(Math.min(270, (h - 38 - 24 - 57 - F.padB) * S.W / S.H, w * 0.4))); F.resize();
   }
   let acc = 0, prev = 0, ending = 0, warned = false;
@@ -107,7 +108,7 @@
     const m = G.Run.battleBlock(G.run); if (m) { say(m); return; }
     if (S.options.length && !warned) { warned = true; say('ナッジで揃えられます。もう一度押すと戦闘開始'); return; }
     warned = false; F.fx = []; F.lunge = {}; F.drag = null; F.battle = G.Run.startBattle(G.run); acc = 0; ending = 0;
-    $('fore').querySelector('.kind').textContent = G.FieldView.battle.type === 'normal' ? '' : KIND[G.FieldView.battle.type]; $('toast').innerHTML = ''; $('prep').hidden = $('gold').hidden = true; $('fight').hidden = false; $('fore').disabled = true; speeds(); F.resize();
+    $('fore').querySelector('.kind').textContent = G.FieldView.battle.type === 'normal' ? '' : KIND[G.FieldView.battle.type]; $('toast').innerHTML = ''; $('prep').hidden = $('gold').hidden = true; $('fight').hidden = false; $('fore').disabled = true; speeds(); layout();
   }
   function speeds() { document.querySelectorAll('#speeds button').forEach(b => b.classList.toggle('on', +b.dataset.s === set.speed)); }
   function tickBattle(dt) {
@@ -140,7 +141,7 @@
   // ---- 進行 ----
   function prepare() {
     F.battle = null; F.fx = []; F.hidden.clear(); $('fight').hidden = true; $('prep').hidden = $('gold').hidden = false; $('fore').disabled = false;
-    S.mode = 'idle'; S.done = null; S.set(G.run.grid); F.resize(); refresh();
+    S.mode = 'idle'; S.done = null; S.set(G.run.grid); layout(); refresh();
   }
   function fresh() {
     G.run = G.Run.create((Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0);

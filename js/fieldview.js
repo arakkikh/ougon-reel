@@ -1,7 +1,7 @@
 // 戦場の見た目と、ドラッグでの配置(横画面。左が城門、右から敵が来る)
 var G = globalThis.G || (globalThis.G = {});
 G.FieldView = {
-  BENCH: 52, padL: 0, padB: 0, fx: [], shake: 0, clock: 0, drag: null, hidden: new Set(), battle: null, lunge: {},
+  BENCH: 52, padL: 0, padR: 0, padB: 0, fx: [], shake: 0, clock: 0, drag: null, hidden: new Set(), battle: null, lunge: {},
   RANK: { S: '#ffd84a', A: '#ff9d6b', B: '#9fd4ff', C: '#e2dccd', D: '#b3aa9a' },
   FONT: 'DotJP,"Hiragino Sans",sans-serif',
 
@@ -25,9 +25,9 @@ G.FieldView = {
   // 戦場の座標 → 画面の座標。X は進んだ距離、Y は列の位置から決まる。padL はカメラ部分をよける幅
   view() {
     const F = G.FieldView, h = F.battle ? F.h - F.padB : F.h - F.BENCH - F.padB, w = F.w - F.padL, s = Math.min(h / 59, w / (F.battle ? 132 : 66));
-    return { s, h, X: y => F.padL + (139 - y) * s, Y: x => h / 2 + (x - 27) * s, d: G.Art.dot(s * 12.4 / 32, G.dpr) };
+    return { s, h, X: y => F.padL + (139 - y) * s, Y: x => h / 2 + (x - 27) * s, d: G.Art.dot(s * 9.8 / 32, G.dpr) };
   },
-  benchPos(i, n) { const F = G.FieldView, a = F.padL + 42, step = Math.min(58, (F.w - a - 6) / Math.max(6, n)); return [a + step * (i + 0.5), F.h - F.padB - F.BENCH / 2, step]; },
+  benchPos(i, n) { const F = G.FieldView, a = F.padL + 42, step = Math.min(58, (F.w - F.padR - a - 6) / Math.max(6, n)); return [a + step * (i + 0.5), F.h - F.padB - F.BENCH / 2, step]; },
   shownBench() { return G.Run.bench(G.run).filter(u => !G.FieldView.hidden.has(u.uid)); },
   // 仲間の絵の中央
   place(u) {
@@ -130,9 +130,9 @@ G.FieldView = {
     F.text(c, '控え', F.padL + 22, F.h - F.padB - F.BENCH / 2 + 1, 13, '#d9c3ae');
     const b = F.shownBench();
     for (let i = 0; i < Math.max(6, b.length); i++) { const q = F.benchPos(i, b.length), w = Math.min(46, q[2] - 6); c.fillStyle = i >= DATA.config.maxBench ? '#8d2140' : '#271826'; c.fillRect(Math.round(q[0] - w / 2), v.h + 6, w, F.BENCH - 10); }
-    for (const u of G.run.units.slice().sort((p, q) => (p.pos === null ? 9 : p.pos % 4) - (q.pos === null ? 9 : q.pos % 4))) if (!F.hidden.has(u.uid) && !(d && d.u === u)) { const p = F.place(u); if (u.pos !== null) F.drawUnit(c, u, p[0], p[1] + 5.4 * s, v.d); else F.drawUnit(c, u, p[0], v.h + F.BENCH - 6, G.Art.dot(40 / 32, G.dpr)); }
+    for (const u of G.run.units.slice().sort((p, q) => (p.pos === null ? 9 : p.pos % 4) - (q.pos === null ? 9 : q.pos % 4))) if (!F.hidden.has(u.uid) && !(d && d.u === u)) { const p = F.place(u); if (u.pos !== null) F.drawUnit(c, u, p[0], p[1] + 4.8 * s, v.d); else F.drawUnit(c, u, p[0], v.h + F.BENCH - 9, G.Art.dot(34 / 32, G.dpr)); }
     Object.values(DATA.rows).forEach((n, i) => F.text(c, n, v.X(82 + i * 16), Math.max(8, v.Y(1.6)), 12, '#fff6dc'));
-    F.text(c, '出撃 ' + G.Run.field(G.run).filter(u => !F.hidden.has(u.uid)).length + '/' + DATA.config.maxField, F.w - 8, 14, 14, '#ffd84a', 'right');
+    F.text(c, '出撃 ' + G.Run.field(G.run).filter(u => !F.hidden.has(u.uid)).length + '/' + DATA.config.maxField, F.w - F.padR - 8, 14, 14, '#ffd84a', 'right');
     F.drawFx(c, v);
     if (d) F.drawUnit(c, d.u, d.x, d.y + 4, v.d);
   },
@@ -150,7 +150,7 @@ G.FieldView = {
     const F = G.FieldView, b = F.battle, bars = [];
     for (const o of b.list.slice().sort((p, q) => p.x - q.x)) {
       const l = F.lunge[o.id], seen = o.py !== undefined, wy = (seen ? o.py + (o.y - o.py) * alpha : o.y) + (l ? l.dy : 0), wx = seen ? o.px + (o.x - o.px) * alpha : o.x;
-      const x = v.X(wy), y = v.Y(wx) + v.s * 4.5, move = seen && Math.abs(o.y - o.py) + Math.abs(o.x - o.px) > 0.05;
+      const x = v.X(wy), y = v.Y(wx) + v.s * 4, move = seen && Math.abs(o.y - o.py) + Math.abs(o.x - o.px) > 0.05;
       const f = l ? 2 : Math.floor(F.clock * (move ? 7 : 2) + o.id * 0.5) % 2, n = G.Figures.size(o.key);
       if (o.shield > 0) { c.fillStyle = 'rgba(127,196,255,.75)'; const w = 13 * v.d; c.fillRect(x - w, y - v.d * 2, w * 2, v.d * 4); }
       G.Art.stand(c, o.key, x, y, v.d, f, o.side); bars.push([o, x, y - n * v.d * 0.98 - 3, n * v.d]);
