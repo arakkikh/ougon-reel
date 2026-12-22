@@ -1,0 +1,59 @@
+"""画面の確認。iPhone相当のSafariで実際に押して、撮影する。使い方: python tests/ui.py 幅 高さ 保存先"""
+import sys, threading, functools, http.server, os
+from playwright.sync_api import sync_playwright
+W, H, OUT = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3]
+root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+class Q(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Q, directory=root)); threading.Thread(target=srv.serve_forever, daemon=True).start()
+errs = []
+def ok(c, m): print(('OK ' if c else 'NG ') + m); errs.extend([] if c else [m])
+with sync_playwright() as p:
+    b = p.webkit.launch(); cx = b.new_context(viewport={'width': W, 'height': H}, device_scale_factor=3, is_mobile=True, has_touch=True)
+    cx.set_default_timeout(8000); g = cx.new_page(); g.on('pageerror', lambda e: errs.append('エラー ' + str(e))); g.on('console', lambda m: m.type == 'error' and errs.append('記録 ' + m.text))
+    shot = lambda n: g.screenshot(path=f'{OUT}/{W}x{H}-{n}.png')
+    idle = lambda: g.wait_for_function("G.SlotView.mode==='idle'")
+    def wild():
+        if g.locator('#modal').is_visible(): g.locator('.grid button').first.tap(); 
+    g.goto(f'http://127.0.0.1:{srv.server_port}/'); g.wait_for_timeout(300); shot('1title')
+    g.locator('[data-a=n]').tap(); g.wait_for_timeout(200)
+    # 出目を固定して同じ流れを試す
+    g.evaluate("()=>{const r=G.Run.create(7);Object.assign(G.run,r);G.Save.write('run',G.run);G.SlotView.set(G.run.grid)}")
+    g.wait_for_timeout(100); shot('2prep')
+    ok(g.evaluate("document.documentElement.scrollHeight<=innerHeight && document.querySelector('#go').getBoundingClientRect().bottom<=innerHeight"), '全部が画面内に収まる')
+    ok(g.evaluate("G.FieldView.h>=170"), '戦場の高さ ' + str(g.evaluate("Math.round(G.FieldView.h)")))
+    spun = 0
+    while g.evaluate("G.Run.spinBlock(G.run)===null"):
+        g.locator('#spin').tap(); g.wait_for_timeout(700)
+        if spun == 0: shot('3spin')
+        idle(); spun += 1; g.wait_for_timeout(60); shot(f'4stop{spun}'); wild()
+    ok(spun == 3 and g.evaluate("G.run.gold") == 50, '500Gで3回回せる')
+    n = g.evaluate("G.run.units.length"); ok(n >= 1, f'仲間が来た {n}体')
+    o = g.evaluate("G.SlotView.options[0]||null")
+    if o:
+        g.wait_for_timeout(300); shot('5nudge'); r = g.locator('#slot').bounding_box()
+        g.touchscreen.tap(r['x'] + r['width'] * (10 + 72 * o['reel'] + 36) / 236, r['y'] + (12 if o['dir'] < 0 else r['height'] - 12)); g.wait_for_timeout(100); idle(); g.wait_for_timeout(80); shot('6nudged'); wild()
+        ok(g.evaluate("G.run.units.length") == n + len(o['hits']), 'ナッジで予告どおり召喚')
+    g.wait_for_timeout(2500)
+    # ドラッグで空きマスへ
+    q = g.evaluate("()=>{const F=G.FieldView,v=F.view(),u=G.Run.field(G.run)[0],i=[0,1,2,3,4,5,6,7].find(i=>!G.run.units.some(x=>x.pos===i)),a=F.place(u),p=G.Battle.cell(i),r=F.cv.getBoundingClientRect();return{uid:u.uid,i,ax:a[0]+r.x,ay:a[1]+r.y,bx:v.x(p.x)+r.x,by:v.y(p.y)+r.y}}")
+    g.mouse.move(q['ax'], q['ay']); g.mouse.down(); g.mouse.move((q['ax'] + q['bx']) / 2, q['by']); g.mouse.move(q['bx'], q['by']); g.wait_for_timeout(80); shot('7drag'); g.mouse.up()
+    ok(g.evaluate("u=>G.run.units.find(x=>x.uid===u).pos", q['uid']) == q['i'], 'ドラッグで配置')
+    g.touchscreen.tap(q['bx'], q['by']); g.wait_for_timeout(300); shot('8sheet'); ok(g.locator('.rows').is_visible(), '押すと詳細'); g.locator('[data-a=x]').tap()
+    g.locator('#fore').tap(); g.wait_for_timeout(250); shot('9foes'); g.locator('[data-a=x]').tap()
+    g.locator('#go').tap(); g.wait_for_timeout(100)
+    if not g.locator('#fight').is_visible(): g.locator('#go').tap()
+    g.wait_for_timeout(5000); shot('10battle'); g.locator('[data-s="4"]').tap(); g.wait_for_function("G.FieldView.battle.result", timeout=60000); g.wait_for_timeout(1300); shot('11result')
+    ok(g.evaluate("G.run.wave") == 2, '次のウェーブへ')
+    a = g.evaluate("JSON.stringify(G.run)"); g.reload(); g.wait_for_timeout(300); shot('12resume'); g.locator('[data-a=c]').tap()
+    ok(g.evaluate("JSON.stringify(G.run)") == a, '再開で同じ状態に戻る')
+    # 後半の混み合った場面を作って撮る
+    g.evaluate("()=>{const r=G.Run.create(99);r.wave=9;['ikari','hokiri','shibuki','shinju','hidane','kane','ikari','shibuki'].forEach(i=>G.Run.summon(r,i));G.run=r;Object.assign(r,{fresh:true});}")
+    g.locator('#menu').tap(); g.locator('[data-a=x]').tap(); g.evaluate("G.FieldView.onDrop(G.run.units[0],G.run.units[0].pos)"); g.wait_for_timeout(200); shot('13full')
+    g.locator('#go').tap(); g.locator('[data-s="1"]').tap(); g.wait_for_timeout(6500); shot('14late')
+    g.locator('#skip').tap(); g.wait_for_timeout(700); shot('15end'); ok(g.locator('.rows').is_visible(), '結果へ飛ばせる')
+    # ボス全滅で終了する
+    g.evaluate("()=>{const r=G.Run.create(3);r.wave=10;G.Run.summon(r,'kane');G.run=r;G.Save.write('run',r);}"); g.reload(); g.locator('[data-a=c]').tap(); g.locator('#go').tap(); g.wait_for_timeout(3000); shot('16boss'); g.locator('#skip').tap(); g.wait_for_timeout(700); shot('17over')
+    ok(g.evaluate("localStorage.getItem('tomoshibi.run')") is None and g.evaluate("G.run.over") == 'lose', 'ボスに全滅で終了し、保存も消える')
+    b.close()
+print('問題', errs or 'なし'); sys.exit(bool(errs))

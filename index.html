@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="灯守りリール">
+<meta name="theme-color" content="#0b1526">
+<title>灯守りリール</title>
+<link rel="stylesheet" href="css/style.css?v=1">
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <div id="wave"></div><div id="lives"></div><div id="gold"></div>
+    <button id="menu" aria-label="設定">⚙︎</button>
+  </header>
+  <button id="fore"></button>
+  <div id="fieldWrap"><canvas id="field"></canvas><div id="toast"></div></div>
+  <section id="prep">
+    <div id="slotRow"><canvas id="slot"></canvas><div id="side"></div></div>
+    <div class="bar"><button id="spin" class="main"></button><button id="go">戦闘開始</button></div>
+  </section>
+  <section id="fight" class="bar" hidden>
+    <div id="speeds"><button data-s="1">1x</button><button data-s="2">2x</button><button data-s="4">4x</button></div>
+    <button id="skip">結果へ</button>
+  </section>
+</div>
+<div id="modal" hidden><div id="card" role="dialog"></div></div>
+<script src="data/config.js?v=1"></script><script src="data/units.js?v=1"></script><script src="data/traits.js?v=1"></script>
+<script src="data/enemies.js?v=1"></script><script src="data/waves.js?v=1"></script><script src="data/art.js?v=1"></script>
+<script src="js/run.js?v=1"></script><script src="js/battle.js?v=1"></script><script src="js/save.js?v=1"></script>
+<script src="js/audio.js?v=1"></script><script src="js/art.js?v=1"></script>
+<script src="js/slotview.js?v=1"></script><script src="js/fieldview.js?v=1"></script><script src="js/main.js?v=1"></script>
+</body>
+</html>
