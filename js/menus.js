@@ -6,7 +6,7 @@ var G = globalThis.G || (globalThis.G = {});
   const STATS = [['hp', '体力'], ['atk', '攻撃'], ['rate', '速さ'], ['def', '守り']];
   // 強化前 → 強化後 の表
   const compare = (a, b) => '<div class="rows cmp">' + STATS.map(([k, n]) => '<div><span>' + n + '</span><b>' + a[k] + ' → <i class="' + (b[k] > a[k] ? 'up' : b[k] < a[k] ? 'down' : '') + '">' + b[k] + '</i></b></div>').join('') + '</div>';
-  const unitButton = (u, tag, i) => '<button data-a="' + i + '">' + A.html(u.id, 48) + U(u).name + '<small>Lv' + u.lv + ' ' + stars(U(u)) + '</small><small class="tag">' + tag + '</small></button>';
+  const unitButton = (u, tag, i) => '<button data-a="' + i + '">' + A.html(u.id, 32) + U(u).name + '<small>Lv' + u.lv + ' ' + stars(U(u)) + '</small><small class="tag">' + tag + '</small></button>';
 
   const M = G.Menus = {
     sheet(u) {
@@ -26,9 +26,9 @@ var G = globalThis.G || (globalThis.G = {});
     absorb(u) {
       const list = G.run.units.filter(x => x !== u).sort((a, b) => (a.pos !== null) - (b.pos !== null) || a.lv - b.lv);
       const gain = f => R.absorbGain(G.run, u, f);
-      G.UI.modal('<h2>' + U(u).name + ' Lv' + u.lv + ' に吸収させる</h2><p>' + (list.length ? '選んだ仲間は消え、その分Lvが上がります。同じ系統なら2倍です。' : '他の仲間がいません。スロットで呼びましょう。') + '</p><div class="grid">' +
-        list.map((f, i) => unitButton(f, 'Lv+' + gain(f) + (f.pos !== null ? ' 出撃中' : ''), i)).join('') + '</div><button class="big" data-a="x">戻る</button>',
-        Object.assign({ x: () => M.sheet(u) }, Object.fromEntries(list.map((f, i) => [i, () => M.confirmAbsorb(u, f)]))));
+      G.UI.modal('<div class="title"><h2>' + U(u).name + ' Lv' + u.lv + ' に吸収させる</h2><button data-a="x">戻る</button></div><p>' + (list.length ? '選んだ仲間は消えて、Lvが上がります。同じ系統なら2倍です。' : '他の仲間がいません。スロットで呼びましょう。') + '</p><div class="grid">' +
+        list.map((f, i) => unitButton(f, 'Lv+' + gain(f) + (f.pos !== null ? ' 出撃中' : ''), i)).join('') + '</div>',
+        Object.assign({ x: () => M.sheet(u) }, Object.fromEntries(list.map((f, i) => [i, () => M.confirmAbsorb(u, f)]))), 'wide list');
     },
     confirmAbsorb(u, f) {
       const n = R.absorbGain(G.run, u, f), next = Object.assign({}, u, { lv: u.lv + n }), will = !R.canPromote(u) && R.canPromote(next);
@@ -74,12 +74,12 @@ var G = globalThis.G || (globalThis.G = {});
     // 道具を使う仲間を選ぶ
     target(i) {
       const r = G.run, d = DATA.items[r.shop.items[i].id], list = r.units.slice().sort((a, b) => (a.pos === null) - (b.pos === null) || b.lv - a.lv);
-      const tag = u => d.level ? 'Lv+' + d.level : d.trait ? DATA.traits[u.trait].name : d.reroll ? '素質' + R.rank(u) : (() => { const k = Object.keys(d.add)[0], add = Object.assign({}, u.add); add[k] = (add[k] || 0) + d.add[k]; return STATS.find(s => s[0] === k)[1] + ' ' + R.stats(u, r)[k] + '→' + R.stats(Object.assign({}, u, { add }), r)[k]; })();
-      G.UI.modal('<h2>' + d.name + 'を誰に使う?</h2><p>' + d.text + '(' + d.price + 'G)</p><div class="grid">' + list.map((u, k) => unitButton(u, tag(u), k)).join('') + '</div><button class="big" data-a="x">戻る</button>',
+      const tag = u => d.level ? 'Lv+' + d.level : d.trait ? DATA.traits[u.trait].name : d.reroll ? '素質' + R.rank(u) : (() => { const k = Object.keys(d.add)[0], add = Object.assign({}, u.add); add[k] = (add[k] || 0) + d.add[k]; return R.stats(u, r)[k] + '→' + R.stats(Object.assign({}, u, { add }), r)[k]; })();
+      G.UI.modal('<div class="title"><h2>' + d.name + 'を誰に使う?</h2><button data-a="x">戻る</button></div><p>' + d.text + '(' + d.price + 'G)</p><div class="grid">' + list.map((u, k) => unitButton(u, tag(u), k)).join('') + '</div>',
         Object.assign({ x: M.shop }, Object.fromEntries(list.map((u, k) => [k, () => {
           const m = R.buyItem(r, i, u.uid); if (m) { G.UI.say(m); return; } G.UI.refresh(); G.Audio.play('buy');
           if (d.trait) G.UI.say(U(u).name + 'の特殊効果が「' + DATA.traits[u.trait].name + '」に変わった'); else if (d.reroll) G.UI.say(U(u).name + 'の素質は' + R.rank(u) + 'になった');
-          if (d.level && R.canPromote(u)) M.promote(u); else M.shop(); }]))));
+          if (d.level && R.canPromote(u)) M.promote(u); else M.shop(); }]))), 'wide list');
     },
     // 強敵・ボスのごほうび
     cores() {

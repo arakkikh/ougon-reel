@@ -55,6 +55,16 @@ with sync_playwright() as p:
     g.locator('#menu').tap(); g.locator('[data-a=x]').tap(); g.evaluate("G.FieldView.onDrop(G.run.units[0],G.run.units[0].pos)"); g.wait_for_timeout(200); shot('13full')
     g.locator('#go').tap(); g.locator('[data-s="1"]').tap(); g.wait_for_timeout(6500); shot('14late')
     g.locator('#skip').tap(); g.wait_for_timeout(700); shot('15end'); ok(g.locator('.rows').first.is_visible(), '結果へ飛ばせる')
+    # 仲間が14体いても、全員のボタンが画面内にあって押せる。もっと多いときはスクロールで届く
+    def reach(js):
+        g.evaluate("()=>{%s}" % js); g.wait_for_timeout(200)
+        return g.evaluate("(()=>{const R=document.getElementById('root').getBoundingClientRect();return [...document.querySelectorAll('#card button')].filter(e=>{const r=e.getBoundingClientRect(),h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.left<R.left-1||r.top<R.top-1||r.right>R.right+1||r.bottom>R.bottom+1||!h||!e.contains(h)}).length})()")
+    g.evaluate("()=>{const r=G.Run.create(3,true);['crossbow','yumi','yari','mahou','senshi','trickster','kettou','yumi','kihei','ferret','yari','mahou','senshi','kihei'].forEach((k,i)=>{G.Run.summon(r,k).lv=i%3?12:1});r.shop.items[0]={id:'power',sold:false};G.run=r;G.UI.refresh()}")
+    ok(reach('G.Menus.absorb(G.run.units[0])') == 0, '14体でも吸収の相手を全員選べる'); shot('16many')
+    ok(reach('G.Menus.target(0)') == 0, '14体でも道具の相手を全員選べる'); shot('17many')
+    g.evaluate("()=>{for(let i=0;i<14;i++)G.Run.summon(G.run,'yumi');G.Menus.absorb(G.run.units[0])}"); g.wait_for_timeout(200)
+    ok(g.evaluate("(()=>{const b=document.querySelector('.body');b.scrollTop=9999;return b.scrollTop>0&&b.scrollHeight-b.clientHeight-b.scrollTop<2})()") and g.evaluate("(()=>{const e=[...document.querySelectorAll('.grid button')].pop(),r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))})()"), '28体でもスクロールで最後まで届く')
+    g.evaluate("G.UI.close()")
     # 吸収 → 昇格の比較 → 光の演出 → 詳細
     g.evaluate("()=>{const r=G.Run.create(12);['yumi','yumi','yari','mahou','senshi','kihei','kettou','yumi'].forEach(i=>G.Run.summon(r,i));r.gold=3000;r.units[0].lv=4;r.wave=6;r.cores=['oil','forge'];G.run=r;G.Save.write('run',r)}"); g.reload(); g.locator('[data-a=c]').tap()
     g.evaluate("G.FieldView.onTap(G.run.units[0])"); g.locator('[data-a=eat]').tap(); g.wait_for_timeout(250); shot('18eat'); g.locator('.grid button').first.tap(); g.wait_for_timeout(250); shot('19preview')

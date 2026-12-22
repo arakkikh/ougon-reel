@@ -68,3 +68,10 @@ button:active { transform:translateY(2px); } button.dim { opacity:.45; }
 #shine .flash { position:absolute; inset:0; background:#fff6dc; animation:flash 2.3s forwards; } #shine .name { position:absolute; left:0; right:0; bottom:13%; text-align:center; font-size:28px; animation:name 2.3s steps(1) forwards; } #shine .st { color:var(--amber); }
 @keyframes spin { to { transform:rotate(90deg); } } @keyframes old { 0%,20%,40%,60%,80% { filter:none; opacity:1; } 10%,30%,50%,70%,90%,100% { opacity:0; } } @keyframes new { 0%,20%,40%,60%,80% { opacity:0; } 10%,30%,50%,70%,90% { opacity:1; filter:brightness(4); } 100% { opacity:1; filter:none; } }
 @keyframes flash { 0%,36% { opacity:0; } 42% { opacity:.95; } 62%,100% { opacity:0; } } @keyframes name { 0% { opacity:0; } 45%,100% { opacity:1; } }
+/* 中身が多いときは、枠を画面内に収めて中だけをスクロールする */
+#card { grid-template-rows:minmax(0,1fr); } .body { overflow-x:hidden; touch-action:pan-x pan-y; }
+/* 仲間を選ぶ一覧。横7列にして、2段(14体)まで1画面に収める */
+#card.list { padding:9px 12px; } .list .title { margin-bottom:3px; } #card.list p { font-size:13px; margin:0 0 5px; } .list .grid { grid-template-columns:repeat(7,minmax(0,1fr)); gap:5px; } .list .grid button { padding:4px 0; font-size:12px; line-height:1.3; } .list .grid small { font-size:11px; white-space:nowrap; }
+.list .grid button { white-space:nowrap; letter-spacing:-.6px; }
+/* 昇格の比較は、低い画面でも収まるように詰める */
+#card.wide { padding:9px 12px; } .wide .title { margin-bottom:5px; } .pick { padding:6px 10px; } .pick .rows div { padding:1px 0; } #card .pick p { margin-top:3px; line-height:1.35; } #card .pick .big { min-height:40px; margin-top:5px; }
