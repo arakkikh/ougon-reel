@@ -8,8 +8,20 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="黄金リールの王国">
 <meta name="theme-color" content="#241626">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
 <title>黄金リールの王国</title>
-<link rel="stylesheet" href="css/style.css?v=7">
+<script>
+// 電波が悪くて部品を読み込めなかったら、少し待って読み直す(3回まで)
+addEventListener('error', function (e) {
+  if (!e.target || !/^(SCRIPT|LINK)$/.test(e.target.tagName) || window.retrying) return; window.retrying = true;
+  var n = 0; try { n = +sessionStorage.getItem('ougon.retry') || 0; sessionStorage.setItem('ougon.retry', n + 1); } catch (x) { n = 9; }
+  if (n < 3) setTimeout(function () { location.reload(); }, 800 * (n + 1));
+}, true);
+addEventListener('load', function () { if (!window.retrying) try { sessionStorage.removeItem('ougon.retry'); } catch (x) {} });
+</script>
+<link rel="stylesheet" href="css/style.css?v=8">
 </head>
 <body>
 <div id="root">
@@ -22,13 +34,14 @@
     <section id="prep"><div id="side"></div><canvas id="slot"></canvas><div class="bar"><button id="spin" class="main"></button><button id="go">戦闘開始</button></div></section>
     <div id="fieldWrap"><canvas id="field"></canvas><button id="shop">ショップ</button><div id="toast"></div></div>
   </div>
+  <div id="banner" hidden></div>
   <div id="shine" hidden></div>
   <div id="modal" hidden><div id="card" role="dialog"></div></div>
 </div>
-<script src="data/config.js?v=7"></script><script src="data/units.js?v=7"></script><script src="data/traits.js?v=7"></script>
-<script src="data/enemies.js?v=7"></script><script src="data/waves.js?v=7"></script><script src="data/items.js?v=7"></script><script src="data/cores.js?v=7"></script><script src="data/art.js?v=7"></script>
-<script src="js/run.js?v=7"></script><script src="js/battle.js?v=7"></script><script src="js/save.js?v=7"></script>
-<script src="js/audio.js?v=7"></script><script src="js/figures.js?v=7"></script><script src="js/figures2.js?v=7"></script><script src="js/art.js?v=7"></script>
-<script src="js/slotview.js?v=7"></script><script src="js/fieldview.js?v=7"></script><script src="js/menus.js?v=7"></script><script src="js/main.js?v=7"></script>
+<script src="data/config.js?v=8"></script><script src="data/units.js?v=8"></script><script src="data/traits.js?v=8"></script>
+<script src="data/enemies.js?v=8"></script><script src="data/waves.js?v=8"></script><script src="data/items.js?v=8"></script><script src="data/cores.js?v=8"></script><script src="data/growth.js?v=8"></script><script src="data/scenery.js?v=8"></script><script src="data/art.js?v=8"></script>
+<script src="js/run.js?v=8"></script><script src="js/battle.js?v=8"></script><script src="js/save.js?v=8"></script>
+<script src="js/audio.js?v=8"></script><script src="js/figures.js?v=8"></script><script src="js/figures2.js?v=8"></script><script src="js/figures3.js?v=8"></script><script src="js/art.js?v=8"></script>
+<script src="js/slotview.js?v=8"></script><script src="js/fieldview.js?v=8"></script><script src="js/menus.js?v=8"></script><script src="js/main.js?v=8"></script>
 </body>
 </html>

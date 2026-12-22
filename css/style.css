@@ -1,5 +1,5 @@
 /* 文字: DotGothic16(SIL Open Font License。fonts/OFL.txt を参照) */
-@font-face { font-family:DotJP; src:url(../fonts/dot.woff2?v=3) format("woff2"); font-display:block; }
+@font-face { font-family:DotJP; src:url(../fonts/dot.woff2?v=4) format("woff2"); font-display:block; }
 :root { --bg:#241626; --panel:#3a2433; --line:#7a5140; --ink:#fff6dc; --sub:#d9c3ae; --amber:#f2b632; --edge:#1d1320; }
 * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
 [hidden] { display:none !important; }
@@ -77,3 +77,11 @@ button:active { transform:translateY(2px); } button.dim { opacity:.45; }
 #card.wide { padding:9px 12px; } .wide .title { margin-bottom:5px; } .pick { padding:6px 10px; } .pick .rows div { padding:1px 0; } #card .pick p { margin-top:3px; line-height:1.35; } #card .pick .big { min-height:40px; margin-top:5px; }
 /* 素質ランク。一覧では絵の右上に出す */
 #card .rank { font-weight:400; } .grid button { position:relative; } .grid .rank { position:absolute; right:7px; top:4px; font-size:17px; line-height:1; text-shadow:1px 1px 0 #1d1020; }
+
+/* 王国の強化 */
+.perks { display:grid; grid-template-columns:1fr 1fr; gap:4px; } .perk .ico { width:26px; height:26px; } .perk { display:flex; align-items:center; gap:8px; text-align:left; background:#5b3a48; border:2px solid var(--edge); padding:1px 8px; min-height:0; font-size:14px; } .perk > span { line-height:1.2; } .perk > span { flex:1; min-width:0; line-height:1.25; } .perk small { font-size:12px; color:var(--sub); } .perk span > small:last-child { display:block; } .perk .st { color:var(--amber); } .perk > b { font-weight:400; color:var(--amber); white-space:nowrap; } .perk.dim { background:#3f2a38; } #card p.st { color:var(--amber); }
+.wares.n5 { grid-template-columns:repeat(5,1fr); }
+/* 強敵とステージの帯 */
+#banner { position:absolute; left:0; right:0; top:32%; z-index:4; pointer-events:none; text-align:center; padding:12px 0; background:linear-gradient(90deg,transparent,#120a14e8 25%,#120a14e8 75%,transparent); border-block:2px solid var(--amber); animation:band 1.5s steps(24) both; } #banner b { display:block; font-weight:400; font-size:34px; color:var(--amber); line-height:1.2; } #banner span { font-size:15px; color:var(--ink); } #banner.danger { border-color:#ff5a68; } #banner.danger b { color:#ff8a92; }
+@keyframes band { 0% { opacity:0; transform:translateX(60px); } 15%,75% { opacity:1; transform:none; } 100% { opacity:0; transform:translateX(-60px); } }
+#shine .name small { display:block; font-size:15px; color:var(--sub); margin-top:4px; } #shine.quick * { animation-duration:.8s !important; }

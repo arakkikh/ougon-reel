@@ -30,6 +30,8 @@ G.Audio = {
       case 'line': [0, 4, 7, 12].forEach((s, i) => T(440 * Math.pow(2, (s + n * 3) / 12), 0.28, 'triangle', 0.3, 0, i * 0.06)); break;
       case 'buy': T(880, 0.08, 'square', 0.12); T(1320, 0.18, 'square', 0.12, 0, 0.07); break;
       case 'promote': [0, 4, 7, 12, 16, 19, 24].forEach((s, i) => T(330 * Math.pow(2, s / 12), 0.5, 'triangle', 0.28, 0, 0.5 + i * 0.09)); T(120, 0.6, 'sawtooth', 0.1, 900); break;
+      case 'streak': [0, 4, 7].forEach((s, i) => T(523 * Math.pow(2, (s + Math.min(n, 6) * 2) / 12), 0.2, 'square', 0.1, 0, 0.3 + i * 0.07)); break;
+      case 'boss': T(110, 0.9, 'sawtooth', 0.2, 55); T(82, 0.9, 'square', 0.12, 41, 0.25); T(220, 0.5, 'triangle', 0.2, 110, 0.5); break;
       case 'miss': T(220, 0.2, 'sine', 0.2, 150); break;
       case 'melee': T(190, 0.07, 'square', 0.09, 90); break;
       case 'arrow': T(900, 0.06, 'triangle', 0.1, 400); break;

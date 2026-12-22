@@ -18,19 +18,37 @@ G.Battle = {
     return Object.keys(n).map(id => { const st = DATA.factions[id].steps; return { id, n: n[id], step: st.filter(s => n[id] >= s.n).pop() || null, next: st.find(s => n[id] < s.n) || null }; });
   },
 
+  // ウェーブが進んだときの敵の強さの倍率
+  growth(g, wave) { return Math.pow(1 + g.step * (wave - 1), g.pow) * Math.pow(DATA.config.endlessGrowth, Math.max(0, wave - DATA.config.lastWave)); },
+
+  // 覚醒を反映した技。元のデータは変えない
+  skill(u) {
+    const d = DATA.units[u.id], S = Object.assign({}, d.skill); S.fx = Object.assign({}, S.fx);
+    for (const a of G.Run.awakened(u)) {
+      for (const k in a.fx) S.fx[k] = Math.max(S.fx[k] || 0, 0) + a.fx[k];
+      Object.assign(S, a.replace);
+      if (a.multi) S.multi = (S.multi || 1) + a.multi;
+      if (a.scale) for (const k in a.scale) if (S[k]) S[k] *= a.scale[k];
+      if (a.wide) { if (S.heal) S.heal = { mul: S.heal.mul, n: S.heal.n + 1 }; else S.area = S.area ? Object.assign({}, S.area, { r: S.area.r + 5 }) : { every: 2, r: 12, k: 0.6 }; }
+      if (a.charge && S.charge) { S.charge = Object.assign({}, S.charge); for (const k in a.charge) S.charge[k] += a.charge[k]; }
+      if (a.duel && S.duel) S.duel = Object.assign({}, S.duel, { max: S.duel.max + a.duel });
+    }
+    return S;
+  },
+
   // opt: run=そのランの情報(コアや道具の効果)
   create(units, wave, seed, run) {
-    const c = DATA.config, w = DATA.waves[wave - 1], use = (run && run.next) || {};
+    const c = DATA.config, w = G.Run.wave(wave), use = (run && run.next) || {};
     const b = { t: 0, wave, type: w.type, r: G.rng(seed), list: [], queue: [], passed: 0,
       kills: 0, total: 0, result: null, events: [], nextId: 1, wipedAt: null };
-    b.hpK = Math.pow(1 + c.enemyHpGrowth, wave - 1) * (use.barrel ? 0.88 : 1);
-    b.atkK = Math.pow(1 + c.enemyAtkGrowth, wave - 1);
+    b.hpK = G.Battle.growth(c.enemyHp, wave) * (use.barrel ? 0.88 : 1);
+    b.atkK = G.Battle.growth(c.enemyAtk, wave);
     const f = b.fac = { def: 0, atk: 0, rate: 0, heal: 0, regen: 0, area: 0, areaDmg: 0 };
     for (const x of G.Battle.factions(units)) if (x.step) for (const k in x.step.fx) f[k] += x.step.fx[k];
     for (const u of units) f.def += (DATA.units[u.id].skill.aura || {}).def || 0;
     for (const u of units) {
       const d = DATA.units[u.id], s = G.Run.stats(u, run), p = G.Battle.cell(u.pos);
-      G.Battle.join(b, { uid: u.uid, key: u.id, x: p.x, y: p.y, size: 9, hp: s.hp, atk: s.atk, def: s.def, rate: s.rate, range: d.range, speed: d.speed, S: d.skill, trait: DATA.traits[u.trait].fx, haste: use.banner ? 10 : 0 });
+      G.Battle.join(b, { uid: u.uid, key: u.id, x: p.x, y: p.y, size: 9, hp: s.hp, atk: s.atk, def: s.def, rate: s.rate, range: d.range, speed: d.speed, S: G.Battle.skill(u), wake: G.Run.awakened(u).length, trait: DATA.traits[u.trait].fx, haste: use.banner ? 10 : 0 });
     }
     for (const [id, n, at, gap] of w.groups) for (let i = 0; i < n; i++) b.queue.push({ id, at: at + i * gap });
     b.queue.sort((a, z) => a.at - z.at);
@@ -43,7 +61,7 @@ G.Battle = {
     const S = o.S || {}, f = b.fac, fx = Object.assign({}, o.trait);
     for (const k in S.fx) fx[k] = (fx[k] || 0) + S.fx[k];
     if (f.regen) fx.regen = (fx.regen || 0) + f.regen;
-    b.list.push({ id: b.nextId++, side: 'u', uid: o.uid, owner: o.owner || null, key: o.key, x: o.x, y: o.y, hx: o.x, hy: o.y, size: o.size, hp: o.hp, max: o.hp,
+    b.list.push({ id: b.nextId++, side: 'u', uid: o.uid, owner: o.owner || null, wake: o.wake || 0, key: o.key, x: o.x, y: o.y, hx: o.x, hy: o.y, size: o.size, hp: o.hp, max: o.hp,
       atk: o.atk * (1 + f.atk), def: o.def + f.def, rate: o.rate * (1 + f.rate), range: o.range, speed: o.speed, S, fx, shield: Math.round(o.hp * (fx.startShield || 0)),
       cd: 0.4, n: 0, haste: o.haste || 0, slow: 0, tm: G.Battle.timers(S), charged: !!S.charge, combo: 0, revived: false, dealt: 0 });
   },
@@ -52,7 +70,7 @@ G.Battle = {
   spawn(b, id, x, y) {
     const d = DATA.enemies[id], hp = Math.round(d.hp * b.hpK), S = d.skill || {};
     b.list.push({ id: b.nextId++, key: id, side: 'e', x, y, hx: x, size: d.size, hp, max: hp, atk: d.atk * b.atkK,
-      def: d.def, rate: d.rate, range: d.range, speed: d.speed, S, ai: d.ai, fx: {}, shield: 0, cd: 0.5, n: 0, haste: 0, slow: 0, tm: G.Battle.timers(S) });
+      def: d.def, rate: d.rate, range: d.range, speed: d.speed, S, ai: d.ai, fx: d.fx || {}, charged: false, shield: 0, cd: 0.5, n: 0, haste: 0, slow: 0, tm: G.Battle.timers(S) });
   },
 
   hurt(b, from, to, raw, kind, magic) {
@@ -75,8 +93,8 @@ G.Battle = {
     if (from.side === 'u') {
       (from.owner || from).dealt += real;
       if (from.fx.lifesteal && real) G.Battle.heal(b, from, real * from.fx.lifesteal, true);
-      if (from.fx.slow) to.slow = Math.max(to.slow, from.fx.slow);
     }
+    if (from.fx.slow) to.slow = Math.max(to.slow, from.fx.slow);
     if (to.fx.thorns && from.hp > 0 && kind !== 'thorns') G.Battle.hurt(b, to, from, dmg * to.fx.thorns, 'thorns');
     if (to.hp <= 0) {
       if (to.fx.revive && !to.revived) {
@@ -103,6 +121,8 @@ G.Battle = {
     const near = list.filter(o => o.y > 38 && o.ai !== 'runner');
     return near.length ? near.reduce((p, o) => o.max > p.max || (o.max === p.max && o.id < p.id) ? o : p) : G.Battle.nearest(from, list);
   },
+  // 後ろの仲間を狙う敵(diver)は、一番城門に近い相手を選ぶ
+  rearmost(list) { return list.reduce((p, o) => o.y > p.y + 1 || (Math.abs(o.y - p.y) <= 1 && o.id < p.id) ? o : p); },
   nearest(from, list) {
     let best = null, bd = 1e9;
     for (const o of list) {
@@ -137,7 +157,7 @@ G.Battle = {
     if (a.charged) {
       a.charged = false; a.tm.charge = S.charge.every;
       raw *= S.charge.mul; const all = S.charge.r ? area(S.charge.r, 0.6, 'smash') : (hit(target, 1, 'smash'), [target]);
-      for (const o of all) { o.y = Math.max(G.Battle.EDGE, o.y - (o.size > 14 ? 2 : 9)); o.cd += S.charge.stun; }
+      for (const o of all) { o.y = ally ? Math.max(G.Battle.EDGE, o.y - (o.size > 14 ? 2 : 9)) : Math.min(G.Battle.GOAL - 6, o.y + 6); o.cd += S.charge.stun; }
     } else if (S.pierce) {
       // 槍の届く一直線にいる敵をまとめて突く
       const dx = target.x - a.x, dy = target.y - a.y, d = Math.hypot(dx, dy) || 1, len = Math.max(d, a.range) + 12;
@@ -178,7 +198,7 @@ G.Battle = {
     while (b.queue.length && b.queue[0].at <= b.t) {
       // 画面の右端の外(奥)から出てくる。大きい敵ほど遠くから
       const q = b.queue.shift(), size = DATA.enemies[q.id].size, big = size > 14;
-      G.Battle.spawn(b, q.id, big ? 28 : 6 + b.r.next() * 44, G.Battle.EDGE - (big ? size * 0.5 + 5 : 10));
+      G.Battle.spawn(b, q.id, big ? 28 : 6 + b.r.next() * 44, G.Battle.EDGE - (big ? size * 0.5 + 5 : 11));
     }
     const us = b.list.filter(o => o.side === 'u' && o.hp > 0), es = b.list.filter(o => o.side === 'e' && o.hp > 0);
 
@@ -192,7 +212,7 @@ G.Battle = {
       G.Battle.timed(b, a, us, es);
 
       const runs = a.ai === 'runner' || (a.side === 'e' && !foes.length);
-      const target = runs ? null : a.S.duel && foes.length ? G.Battle.strongest(a, foes) : G.Battle.nearest(a, foes);
+      const target = runs ? null : a.ai === 'diver' && foes.length ? G.Battle.rearmost(foes) : a.S.duel && foes.length ? G.Battle.strongest(a, foes) : G.Battle.nearest(a, foes);
       const reach = target && G.Battle.gap(a, target) <= a.range;
 
       // 移動

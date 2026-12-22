@@ -66,7 +66,9 @@ G.FieldView = {
       else if (e.k === 'shield') F.fx.push({ k: 'ring', x: e.x, y: e.y, r: e.all ? 26 : 9, t: 0, life: 0.4, col: '#7fc4ff' });
       else if (e.k === 'thrust') F.fx.push({ k: 'thrust', x: e.x, y: e.y, tx: e.tx, ty: e.ty, t: 0, life: 0.2 });
       else if (e.k === 'revive' || e.k === 'call') F.fx.push({ k: 'ring', x: e.x, y: e.y, r: 20, t: 0, life: 0.5, col: e.k === 'call' ? '#93c04e' : '#ffd84a' });
-      else if (e.k === 'die') { A.play('die'); for (let i = 0; i < 8; i++) { const a = i * 0.785; F.fx.push({ k: 'puff', x: e.x, y: e.y, vx: Math.cos(a) * 15, vy: Math.sin(a) * 15, t: 0, life: 0.4, col: i % 2 ? '#f6efdf' : '#a99bb8' }); } }
+      else if (e.k === 'die') { A.play('die'); if (e.size > 14) { F.shake = 1; A.play('fire'); for (const r of [14, 26, 40]) F.fx.push({ k: 'ring', x: e.x, y: e.y, r, t: 0, life: 0.6, col: r === 26 ? '#ffffff' : '#ffd84a' }); }
+        // 1.2秒以内に続けて倒すと連続撃破
+        if (e.side === 'e') { const t = F.battle ? F.battle.t : 0; F.combo = t - (F.comboAt || -9) < 1.2 && t >= F.comboAt ? F.combo + 1 : 1; F.comboAt = t; if (F.combo >= 3) F.comboShow = { n: F.combo, t: 1 }; } for (let i = 0; i < 8; i++) { const a = i * 0.785; F.fx.push({ k: 'puff', x: e.x, y: e.y, vx: Math.cos(a) * 15, vy: Math.sin(a) * 15, t: 0, life: 0.4, col: i % 2 ? '#f6efdf' : '#a99bb8' }); } }
       else if (e.k === 'pass') { A.play('pass'); F.shake = 1; F.fx.push({ k: 'num', x: e.x, y: 116, n: '突破された', t: 0, life: 1, col: '#ff7d93', big: true }); }
     }
     if (F.fx.length > 160) F.fx.splice(0, F.fx.length - 160);
@@ -74,20 +76,24 @@ G.FieldView = {
   update(dt) {
     const F = G.FieldView; F.clock += dt; F.shake = Math.max(0, F.shake - dt * 2.5);
     F.fx = F.fx.filter(f => (f.t += dt) < f.life);
+    if (F.comboShow && (F.comboShow.t -= dt) <= 0) F.comboShow = null;
     for (const k in F.lunge) if ((F.lunge[k].t -= dt) <= 0) delete F.lunge[k];
   },
 
   draw(alpha) {
     const F = G.FieldView, c = F.c; if (!F.w) return; const v = F.view();
-    c.setTransform(G.dpr, 0, 0, G.dpr, 0, 0); c.imageSmoothingEnabled = false; c.fillStyle = '#4d8a3f'; c.fillRect(0, 0, F.w, F.h);
+    c.setTransform(G.dpr, 0, 0, G.dpr, 0, 0); c.imageSmoothingEnabled = false; c.fillStyle = F.scene().ground; c.fillRect(0, 0, F.w, F.h);
     c.save(); if (F.shake) c.translate(Math.round((Math.random() - 0.5) * 9 * F.shake), Math.round((Math.random() - 0.5) * 9 * F.shake));
     F.scenery(c, v);
     if (F.battle) F.drawBattle(c, v, alpha); else F.drawPrep(c, v);
     c.restore();
   },
+  // 今のステージの色と飾り
+  stageId() { return G.Run.stage(G.FieldView.battle ? G.FieldView.battle.wave : G.run.wave).id; },
+  scene() { return DATA.scenery[G.FieldView.stageId()]; },
   // 背景は小さなドット画として一度だけ描き、引き伸ばして使う
   scenery(c, v) {
-    const F = G.FieldView, d = v.d, H = F.battle ? F.h : v.h, id = [F.w, H, v.s, d, F.padL].join();
+    const F = G.FieldView, d = v.d, H = F.battle ? F.h : v.h, id = [F.w, H, v.s, d, F.padL, F.stageId()].join();
     if (F.bgId !== id) { F.bg = document.createElement('canvas'); F.bg.width = Math.ceil(F.w / d); F.bg.height = Math.ceil(H / d); F.bgId = id; F.paint(F.bg.getContext('2d'), F.bg.width, F.bg.height, y => Math.round(v.X(y) / d), x => Math.round(v.Y(x) / d)); }
     c.imageSmoothingEnabled = false; c.drawImage(F.bg, 0, 0, F.bg.width * d, F.bg.height * d);
     // 城門のかがり火(ドットの炎)
@@ -98,19 +104,19 @@ G.FieldView = {
     }
   },
   paint(c, w, h, X, Y) {
-    const r = G.rng(2024), px = (x, y, a, b, col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), a, b); };
-    px(0, 0, w, h, '#4d8a3f');
-    for (let i = 0; i < w * h / 26; i++) px(r.next() * w, r.next() * h, 1 + r.int(2), 1, r.next() < 0.5 ? '#5b9a48' : '#437b39');
+    const r = G.rng(2024), P = G.FieldView.scene(), px = (x, y, a, b, col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), a, b); };
+    px(0, 0, w, h, P.ground);
+    for (let i = 0; i < w * h / 26; i++) px(r.next() * w, r.next() * h, 1 + r.int(2), 1, r.next() < 0.5 ? P.spot[0] : P.spot[1]);
     // 魔物が来る土の道
-    for (let x = 0; x < w; x++) { const m = Y(28) + Math.sin(x * 0.045) * 3, a = Math.round(h * 0.23 + Math.sin(x * 0.11) * 2 + r.int(2)); px(x, m - a, 1, a * 2, '#b48a55'); px(x, m - a, 1, 1, '#7d6238'); px(x, m + a - 1, 1, 1, '#caa26a'); }
-    for (let i = 0; i < w / 2; i++) px(r.next() * w, Y(28) + (r.next() - 0.5) * h * 0.4, 1 + r.int(3), 1, r.next() < 0.5 ? '#a07845' : '#c79c64');
+    for (let x = 0; x < w; x++) { const m = Y(28) + Math.sin(x * 0.045) * 3, a = Math.round(h * 0.23 + Math.sin(x * 0.11) * 2 + r.int(2)); px(x, m - a, 1, a * 2, P.road[0]); px(x, m - a, 1, 1, P.road[1]); px(x, m + a - 1, 1, 1, P.road[2]); }
+    for (let i = 0; i < w / 2; i++) px(r.next() * w, Y(28) + (r.next() - 0.5) * h * 0.4, 1 + r.int(3), 1, r.next() < 0.5 ? P.road[3] : P.road[4]);
     // 草むらと花
-    for (let i = 0; i < w / 5; i++) { const x = r.next() * w, y = r.next() * h; if (Math.abs(y - Y(28)) < h * 0.27) continue; px(x, y, 1, 3, '#36692f'); px(x + 2, y + 1, 1, 2, '#36692f'); px(x + 1, y - 1, 1, 3, '#6fb055'); if (r.next() < 0.35) px(x + 1, y - 2, 1, 1, r.pick(['#ffe27a', '#f6efdf', '#e8788a'])); }
+    for (let i = 0; i < w / 5; i++) { const x = r.next() * w, y = r.next() * h; if (Math.abs(y - Y(28)) < h * 0.27) continue; px(x, y, 1, 3, P.tuft[0]); px(x + 2, y + 1, 1, 2, P.tuft[0]); px(x + 1, y - 1, 1, 3, P.tuft[1]); if (r.next() < 0.35) px(x + 1, y - 2, 1, 1, r.pick(P.flower)); }
     // 森。奥(右)ほど深い
     const pic = (k, x, y) => { const s = G.Art.sprite(k); c.drawImage(s, Math.round(x - s.width / 2), Math.round(y - s.height)); };
-    for (let x = X(74); x < w + 20; x += 15) { const o = r.int(6); pic('pine', x + o, Y(1) + r.int(5)); }
-    for (let x = X(120); x < X(74); x += 34) pic('bush', x + r.int(12), Y(0) + r.int(3));
-    for (let x = X(74); x < w + 20; x += 17) pic('pine', x + r.int(6), Y(57) + 24 + r.int(5));
+    for (let x = X(74); x < w + 20; x += 15) { const o = r.int(6); pic(P.tall, x + o, Y(1) + r.int(5)); }
+    for (let x = X(120); x < X(74); x += 34) pic(P.low, x + r.int(12), Y(0) + r.int(3));
+    for (let x = X(74); x < w + 20; x += 17) pic(P.tall, x + r.int(6), Y(57) + 24 + r.int(5));
     // 城壁。左端に縦に立つ
     const e = X(124.5); px(0, 0, e, h, '#8b8d99');
     for (let y = 0, k = 0; y < h; y += 6, k++) { px(0, y, e, 1, '#5f606e'); for (let x = (k % 2) * 6; x < e; x += 12) { px(x, y, 1, 6, '#5f606e'); px(x + 1, y + 1, Math.min(10, e - x - 1), 1, '#a4a6b2'); } }
@@ -144,8 +150,14 @@ G.FieldView = {
   drawUnit(c, u, x, y, d) {
     const F = G.FieldView, k = G.Run.rank(u); G.Art.stand(c, u.id, x, y, d, Math.floor(F.clock * 2 + u.uid * 0.5) % 2, 'u');
     F.text(c, k, x + 14 * d, y - 5, 12, F.RANK[k]);
+    F.aura(c, G.Run.awakened(u).length, x, y, d);
     if (u.lv > 1) F.text(c, String(u.lv), x - 14 * d, y - 5, 12, '#ffffff');
     if (G.Run.canPromote(u) && Math.floor(F.clock * 3) % 3) F.text(c, '昇格!', x, y - 34 * d, 12, '#ffd84a');
+  },
+  // 覚醒した仲間は、足元から光の粒が立ちのぼる
+  aura(c, n, x, y, d) {
+    const col = ['#ffe27a', '#7fe8ff', '#ff9af0'][n - 1]; if (!n) return; c.fillStyle = col;
+    for (let i = 0; i < 3 + n * 2; i++) { const p = (G.FieldView.clock * 0.7 + i * 0.37) % 1, a = i * 2.4; c.globalAlpha = 1 - p; c.fillRect(Math.round(x + Math.cos(a) * 13 * d), Math.round(y - p * 26 * d), 2 * d, 3 * d); } c.globalAlpha = 1;
   },
   // 右の空いた場所に、陣営ボーナスとコアを並べる
   drawInfo(c, v) {
@@ -166,10 +178,11 @@ G.FieldView = {
       const x = v.X(wy), y = v.Y(wx) + v.s * 4, move = seen && Math.abs(o.y - o.py) + Math.abs(o.x - o.px) > 0.05;
       const f = l ? 2 : Math.floor(F.clock * (move ? 7 : 2) + o.id * 0.5) % 2, n = G.Figures.size(o.key);
       if (o.shield > 0) { c.fillStyle = 'rgba(127,196,255,.75)'; const w = 13 * v.d; c.fillRect(x - w, y - v.d * 2, w * 2, v.d * 4); }
-      G.Art.stand(c, o.key, x, y, v.d, f, o.side); bars.push([o, x, y - n * v.d * 0.98 - 3, n * v.d]);
+      G.Art.stand(c, o.key, x, y, v.d, f, o.side); if (o.wake) F.aura(c, o.wake, x, y, v.d); if (o.slow > 0) { c.fillStyle = '#8fd8ff'; for (let i = -1; i < 2; i++) c.fillRect(Math.round(x + i * 6 * v.d), Math.round(y - v.d), 3 * v.d, v.d * 2); } bars.push([o, x, y - n * v.d * 0.98 - 3, n * v.d]);
     }
     for (const [o, x, y, w0] of bars) { const w = Math.round(Math.min(90, w0 * 0.72)), X = Math.round(x - w / 2), Y = Math.max(4, Math.round(y)); c.fillStyle = '#1d1320'; c.fillRect(X - 2, Y - 2, w + 4, 7); c.fillStyle = '#5a4560'; c.fillRect(X, Y, w, 3); c.fillStyle = o.side === 'u' ? '#62d66b' : '#ff5a68'; c.fillRect(X, Y, Math.ceil(w * Math.max(0, o.hp / o.max)), 3); }
     F.drawFx(c, v);
+    if (F.comboShow) { const p = F.comboShow.t; c.globalAlpha = Math.min(1, p * 3); F.text(c, F.comboShow.n + '連続撃破!', F.padL + (F.w - F.padL) * 0.5, v.h * 0.16, 22 + Math.min(10, F.comboShow.n) + (p > 0.85 ? 6 : 0), '#ffd84a'); c.globalAlpha = 1; }
   },
   drawFx(c, v) {
     const F = G.FieldView, d = v.d, sq = (x, y, n, col) => { c.fillStyle = col; c.fillRect(Math.round(x - n * d / 2), Math.round(y - n * d / 2), n * d, n * d); };

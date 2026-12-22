@@ -27,10 +27,19 @@ G.LINES = [
 
 G.Run = {
   // trial=お試しモード(所持金たっぷり)
-  create(seed, trial) {
+  // n番目のウェーブ。30より先(無限モード)は最初から繰り返し、敵だけが強くなる
+  wave(n) {
+    const L = DATA.waves.length, w = DATA.waves[(n - 1) % L];
+    return n > L && (n - 1) % L === 4 ? { type: 'strong', gold: w.gold, groups: [['treant', 1, 0, 1], ['slinger', 4, 3, 1.5]] } : w;
+  },
+  stage(n) { const k = (n - 1) % DATA.waves.length + 1; return DATA.stages.filter(s => s.from <= k).pop(); },
+  // perks=永続強化の段階。ランの始めに写し取るので、途中で強化しても今のランは変わらない
+  perk(run, key) { let n = 0; const p = (run && run.perks) || {}; for (const id in p) n += (DATA.perks[id].fx[key] || 0) * p[id]; return n; },
+  maxLives(run) { return DATA.config.startLives + G.Run.perk(run, 'life'); },
+  create(seed, trial, perks) {
     seed = seed >>> 0;
     const run = {
-      v: 3, seed, wave: 1, trial: !!trial, gold: trial ? DATA.config.trialGold : DATA.config.startGold, lives: DATA.config.startLives,
+      v: 3, seed, wave: 1, trial: !!trial, perks: Object.assign({}, perks), paid: 0, streak: 0, gold: trial ? DATA.config.trialGold : DATA.config.startGold, lives: DATA.config.startLives,
       spins: 0, totalSpins: 0, everHit: false, miss: 0, nudgeLeft: DATA.config.nudgePerWave,
       units: [], nextUid: 1, cores: [], corePick: null, shop: null, next: {}, grid: null, hits: [],
       spinState: (seed ^ 0x51ED270B) >>> 0, unitState: (seed ^ 0x2C1B3C6D) >>> 0, shopState: (seed ^ 0x1F123BB5) >>> 0,
@@ -40,7 +49,10 @@ G.Run = {
     const r = G.rng(seed ^ 0x77777777);
     do { run.grid = G.Run.randomGrid(r, run); } while (G.Run.evaluate(run.grid).length);
     run.fresh = true;
+    if (!trial) run.gold += G.Run.perk(run, 'gold');
+    run.lives = G.Run.maxLives(run); run.nudgeLeft += G.Run.perk(run, 'nudge');
     G.Run.stockShop(run);
+    const ally = G.Run.perk(run, 'ally'); if (ally) G.Run.summon(run, G.rng(seed ^ 0x3C6EF372).pick(G.Run.firsts())).lv = ally + 1;
     return run;
   },
 
@@ -114,7 +126,7 @@ G.Run = {
     run.grid = grid;
     const hits = G.Run.evaluate(grid);
     run.hits = hits;
-    if (hits.length) { run.miss = 0; run.everHit = true; } else run.miss++;
+    if (hits.length) { run.miss = 0; run.everHit = true; run.streak = (run.streak || 0) + 1; } else { run.miss++; run.streak = 0; }
     return { grid, hits, forced, summoned: G.Run.award(run, hits) };
   },
 
@@ -155,7 +167,7 @@ G.Run = {
 
   summon(run, id) {
     const c = DATA.config, r = G.rng(run.unitState);
-    const roll = () => Math.round((c.rollMin + r.next() * (c.rollMax - c.rollMin)) * 100) / 100;
+    const low = c.rollMin + G.Run.perk(run, 'roll'), roll = () => Math.round((low + r.next() * (c.rollMax - low)) * 100) / 100;
     const u = { uid: run.nextUid++, id, lv: 1, roll: { hp: roll(), atk: roll(), rate: roll() },
       trait: r.pick(Object.keys(DATA.traits)), add: {}, pos: null };
     run.unitState = r.s;
@@ -195,15 +207,18 @@ G.Run = {
 
   // run を渡すとコアの効果も含める
   stats(u, run) {
-    const d = DATA.units[u.id], fx = DATA.traits[u.trait].fx, c = DATA.config, a = u.add || {}, core = k => G.Run.core(run, k);
+    const d = DATA.units[u.id], fx = DATA.traits[u.trait].fx, c = DATA.config, a = u.add || {}, core = k => G.Run.core(run, k) + G.Run.perk(run, k), w = k => G.Run.awakened(u).reduce((n, x) => n + ((x.stat || {})[k] || 0), 0);
     const g = (1 + c.levelGrowth * (u.lv - 1)) * DATA.grades[d.grade].mul;
     return {
-      hp: Math.round(d.hp * u.roll.hp * g * (1 + (fx.hpPct || 0) + (a.hp || 0) + core('hp'))),
-      atk: Math.round(d.atk * u.roll.atk * g * (1 + (fx.atkPct || 0) + (a.atk || 0) + core('atk')) * 10) / 10,
-      rate: Math.round(d.rate * u.roll.rate * (1 + (fx.ratePct || 0) + (a.rate || 0)) * 100) / 100,
-      def: d.def + (fx.defAdd || 0) + (a.def || 0)
+      hp: Math.round(d.hp * u.roll.hp * g * (1 + (fx.hpPct || 0) + (a.hp || 0) + w('hp') + core('hp'))),
+      atk: Math.round(d.atk * u.roll.atk * g * (1 + (fx.atkPct || 0) + (a.atk || 0) + w('atk') + core('atk')) * 10) / 10,
+      rate: Math.round(d.rate * u.roll.rate * (1 + (fx.ratePct || 0) + (a.rate || 0) + w('rate')) * 100) / 100,
+      def: d.def + (fx.defAdd || 0) + (a.def || 0) + w('def')
     };
   },
+
+  // 目覚めた覚醒の一覧
+  awakened(u) { return DATA.awaken[DATA.units[u.id].line].filter((a, i) => u.lv >= DATA.awakenLevels[i]); },
 
   // ---- 吸収と昇格 ----
   // food を吸収したときに上がるレベル。同じ系統なら2倍
@@ -229,7 +244,7 @@ G.Run = {
   // ---- ショップとコア ----
   stockShop(run) {
     const c = DATA.config, r = G.rng(run.shopState), pool = Object.keys(DATA.items), items = [];
-    while (items.length < c.shopSlots) items.push({ id: pool.splice(r.int(pool.length), 1)[0], sold: false });
+    while (items.length < c.shopSlots + G.Run.perk(run, 'slots')) items.push({ id: pool.splice(r.int(pool.length), 1)[0], sold: false });
     const cores = Object.keys(DATA.cores).filter(id => !run.cores.includes(id));
     run.shop = { items, core: cores.length ? { id: r.pick(cores), sold: false } : null, rerolls: 0 };
     run.shopState = r.s;
@@ -239,16 +254,24 @@ G.Run = {
     const cost = G.Run.rerollCost(run), n = run.shop.rerolls; if (run.gold < cost) return 'お金が足りません';
     run.gold -= cost; G.Run.stockShop(run); run.shop.rerolls = n + 1; return null;
   },
+  // 値段(永続強化の値引き込み)
+  price(run, base) { return Math.round(base * (1 - G.Run.perk(run, 'shop')) / 5) * 5; },
+  // まだ持っていないコアを3つ並べて、1つ選べるようにする
+  offerCores(run) {
+    const r = G.rng(run.shopState), pool = Object.keys(DATA.cores).filter(id => !run.cores.includes(id)), pick = [];
+    while (pool.length && pick.length < 3) pick.push(pool.splice(r.int(pool.length), 1)[0]);
+    run.shopState = r.s; run.corePick = pick.length ? pick : null;
+  },
   addCore(run, id) { run.cores.push(id); run.nudgeLeft += DATA.cores[id].fx.nudge || 0; },
   buyCore(run) {
-    const s = run.shop.core; if (!s || s.sold) return '売り切れです'; if (run.gold < DATA.config.corePrice) return 'お金が足りません';
-    run.gold -= DATA.config.corePrice; s.sold = true; G.Run.addCore(run, s.id); return null;
+    const s = run.shop.core; if (!s || s.sold) return '売り切れです'; if (run.gold < G.Run.price(run, DATA.config.corePrice)) return 'お金が足りません';
+    run.gold -= G.Run.price(run, DATA.config.corePrice); s.sold = true; G.Run.addCore(run, s.id); return null;
   },
   // 買えない理由。買えるなら null
   itemBlock(run, i) {
-    const s = run.shop.items[i], d = DATA.items[s.id]; if (s.sold) return '売り切れです'; if (run.gold < d.price) return 'お金が足りません';
+    const s = run.shop.items[i], d = DATA.items[s.id]; if (s.sold) return '売り切れです'; if (run.gold < G.Run.price(run, d.price)) return 'お金が足りません';
     if (d.on === 'unit' && !run.units.length) return '使う仲間がいません';
-    if (s.id === 'hammer' && run.lives >= DATA.config.startLives) return 'ライフは満タンです';
+    if (s.id === 'hammer' && run.lives >= G.Run.maxLives(run)) return 'ライフは満タンです';
     if (s.id === 'whistle' && G.Run.bench(run).length >= DATA.config.maxBench) return '控えがいっぱいです';
     return null;
   },
@@ -257,7 +280,7 @@ G.Run = {
     const s = run.shop.items[i], d = DATA.items[s.id], r = G.rng(run.shopState), u = d.on === 'unit' ? run.units.find(x => x.uid === uid) : null, c = DATA.config;
     if (d.on === 'unit' && !u) return '使う仲間を選んでください';
     if (d.level && u.lv >= c.maxLevel) return 'これ以上Lvは上がりません';
-    run.gold -= d.price; s.sold = true;
+    run.gold -= G.Run.price(run, d.price); s.sold = true;
     for (const k in d.add) u.add[k] = Math.round(((u.add[k] || 0) + d.add[k]) * 100) / 100;
     if (d.level) u.lv = Math.min(c.maxLevel, u.lv + d.level);
     if (d.trait) u.trait = r.pick(Object.keys(DATA.traits).filter(k => k !== u.trait));
@@ -266,7 +289,7 @@ G.Run = {
     if (s.id === 'coin') run.next.sure = true;
     if (s.id === 'card') run.next.joker = true;
     if (s.id === 'whistle') G.Run.summon(run, r.pick(G.Run.firsts()));
-    if (s.id === 'hammer') run.lives = Math.min(c.startLives, run.lives + 1);
+    if (s.id === 'hammer') run.lives = Math.min(G.Run.maxLives(run), run.lives + 1);
     if (s.id === 'barrel') run.next.barrel = true;
     if (s.id === 'banner') run.next.banner = true;
     run.shopState = r.s;
@@ -294,13 +317,13 @@ G.Run = {
 
   // 戦闘結果を反映して次のウェーブへ。b は終わった戦闘
   finish(run, b) {
-    const w = DATA.waves[run.wave - 1], c = DATA.config;
+    const w = G.Run.wave(run.wave), c = DATA.config;
     const res = { win: b.result === 'win', passed: b.passed, wave: run.wave, gold: 0, bonus: 0, over: null };
     if (!res.win && w.type !== 'normal') { run.over = res.over = 'lose'; run.lives = 0; return res; }
     run.lives = Math.max(0, run.lives - b.passed);
     if (run.lives <= 0) { run.over = res.over = 'lose'; return res; }
-    if (run.wave >= c.lastWave) { run.over = res.over = 'clear'; return res; }
-    res.gold = Math.round(w.gold * (res.win ? 1 : c.wipeRewardRate));
+    if (run.wave === c.lastWave) { run.over = res.over = 'clear'; return res; }
+    res.gold = Math.round(w.gold * (1 + G.Run.perk(run, 'reward')) * (res.win ? 1 : c.wipeRewardRate));
     if (res.win) for (const u of G.Run.field(run)) res.bonus += DATA.traits[u.trait].fx.gold || 0;
     if (res.win) for (const u of G.Run.field(run)) res.bonus += (DATA.units[u.id].skill.fx || {}).gold || 0;
     if (res.win) res.bonus += Math.min(60, Math.floor(run.gold * G.Run.core(run, 'interest')));
@@ -308,13 +331,32 @@ G.Run = {
     delete run.next.barrel; delete run.next.banner;
     if (res.win && w.type !== 'normal') {
       // 強敵とボスに勝つと、コアを3つから1つ選べる
-      const r = G.rng(run.shopState), pool = Object.keys(DATA.cores).filter(id => !run.cores.includes(id)), pick = [];
-      while (pool.length && pick.length < 3) pick.push(pool.splice(r.int(pool.length), 1)[0]);
-      run.shopState = r.s; run.corePick = pick.length ? pick : null;
+      G.Run.offerCores(run);
     }
-    G.Run.stockShop(run);
-    run.wave++; run.spins = 0; run.nudgeLeft = c.nudgePerWave + G.Run.core(run, 'nudge');
-    run.fresh = true; run.hits = [];
+    G.Run.nextWave(run);
     return res;
+  },
+  nextWave(run) {
+    G.Run.stockShop(run);
+    run.wave++; run.spins = 0; run.nudgeLeft = DATA.config.nudgePerWave + G.Run.core(run, 'nudge') + (run.wave <= 5 ? G.Run.perk(run, 'nudge') : 0);
+    run.fresh = true; run.hits = [];
+  },
+  // クリアの後、同じ仲間のまま無限モードへ進む
+  goEndless(run) {
+    if (run.over !== 'clear') return false;
+    run.over = null; run.gold += Math.round(G.Run.wave(run.wave).gold * (1 + G.Run.perk(run, 'reward')));
+    delete run.next.barrel; delete run.next.banner; G.Run.offerCores(run); G.Run.nextWave(run); return true;
+  },
+
+  // ---- 勲章と永続強化(ランが終わっても残る) ----
+  // 今のランで、まだ受け取っていない勲章の数。守ったウェーブ1つで1、5の倍数はさらに+2
+  points(run) {
+    const done = run.over === 'clear' ? run.wave : run.wave - 1;
+    return done + Math.floor(done / 5) * 2 + (done >= DATA.config.lastWave ? DATA.config.pointClear : 0) - (run.paid || 0);
+  },
+  perkCost(meta, id) { const n = meta.up[id] || 0, c = DATA.perks[id].cost; return n < c.length ? c[n] : null; },
+  buyPerk(meta, id) {
+    const c = G.Run.perkCost(meta, id); if (c === null) return 'もう最大です'; if (meta.points < c) return '勲章が足りません';
+    meta.points -= c; meta.up[id] = (meta.up[id] || 0) + 1; return null;
   }
 };

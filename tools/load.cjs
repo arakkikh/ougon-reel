@@ -1,7 +1,7 @@
 // ゲーム本体のルールを、画面なしで読み込む
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const root = path.join(__dirname, '..');
-for (const f of ['data/config.js', 'data/units.js', 'data/traits.js', 'data/enemies.js', 'data/waves.js', 'data/items.js', 'data/cores.js', 'js/run.js', 'js/battle.js'])
+for (const f of ['data/config.js', 'data/units.js', 'data/traits.js', 'data/enemies.js', 'data/waves.js', 'data/items.js', 'data/cores.js', 'data/growth.js', 'js/run.js', 'js/battle.js'])
   vm.runInThisContext(fs.readFileSync(path.join(root, f), 'utf8'), { filename: f });
 
 // 普通の人くらいの判断をする自動プレイ
@@ -40,10 +40,10 @@ function feed(run, keep) {
   }
 }
 function shop(run) {
-  if (run.shop.core && run.gold >= C.corePrice + 100) R.buyCore(run);
+  if (run.shop.core && run.gold >= R.price(run, C.corePrice) + 100) R.buyCore(run);
   const good = ['tome', 'book', 'power', 'life', 'speed', 'stone', 'plate', 'whistle', 'hammer', 'barrel', 'banner'];
   run.shop.items.forEach((s, i) => {
-    if (!good.includes(s.id) || run.gold < DATA.items[s.id].price + 60 || R.itemBlock(run, i)) return;
+    if (!good.includes(s.id) || run.gold < R.price(run, DATA.items[s.id].price) + 60 || R.itemBlock(run, i)) return;
     const f = R.field(run).sort((a, b) => score(b) - score(a)), u = s.id === 'life' || s.id === 'plate' ? f.find(x => DATA.units[x.id].skill.taunt) || f[0] : f[0];
     R.buyItem(run, i, u && u.uid); promoteAll(run);
   });
@@ -58,8 +58,8 @@ function prepare(run) {
   shop(run); feed(run, 0); arrange(run);
 }
 
-function playRun(seed, log) {
-  const run = R.create(seed);
+function playRun(seed, log, perks) {
+  const run = R.create(seed, false, perks);
   while (!run.over) {
     prepare(run);
     const b = G.Battle.runToEnd(R.startBattle(run)), res = R.finish(run, b);

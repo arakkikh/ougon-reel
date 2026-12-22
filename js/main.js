@@ -2,8 +2,9 @@
 (function () {
   const $ = id => document.getElementById(id), S = G.SlotView, F = G.FieldView, C = DATA.config;
   G.dpr = Math.min(3, window.devicePixelRatio || 1);
-  const set = Object.assign({ sound: true, speed: 1 }, G.Save.read('settings') || {});
+  const set = Object.assign({ sound: true, speed: 1, quick: false }, G.Save.read('settings') || {});
   G.Audio.on = set.sound;
+  S.quick = set.quick;
   const saveSet = () => G.Save.write('settings', set);
   // 指の位置を、部品の中の位置に直す(画面を90度回しているときも正しくなる)
   G.local = (e, el) => { const r = el.getBoundingClientRect(); return G.rot ? [e.clientY - r.top, r.right - e.clientX, r.height, r.width] : [e.clientX - r.left, e.clientY - r.top, r.width, r.height]; };
@@ -15,7 +16,7 @@
     F.padL = F.battle ? parseFloat(bar.paddingLeft) - 10 : 0; F.padR = parseFloat(bar.paddingRight) - 2; F.padB = parseFloat(getComputedStyle($('prep')).paddingBottom) || 0;
     S.resize(Math.floor(Math.min(270, (h - 38 - 24 - 57 - F.padB) * S.W / S.H, w * 0.4))); F.resize();
   }
-  let acc = 0, prev = 0, ending = 0, warned = false;
+  let started = false, acc = 0, prev = 0, ending = 0, warned = false;
   const LOGO = '<div class="logo">' + G.Art.html('crown', 48) + '<b>黄金リールの王国</b></div>';
   const KIND = { normal: '通常', strong: '強敵', boss: 'ボス' };
 
@@ -37,13 +38,14 @@
 
   G.UI = { modal, close, note, say, refresh: () => refresh() };
   // お試しモードは、本番の記録を消さないように保存しない
+  G.quick = () => set.quick;
   const saveRun = () => { if (!G.run.trial) G.Save.write('run', G.run); };
 
   // ---- 表示の更新 ----
   function refresh() {
-    const r = G.run, w = DATA.waves[r.wave - 1], busy = S.mode !== 'idle';
-    $('wave').innerHTML = 'ウェーブ ' + r.wave + '<small>/' + C.lastWave + '</small>';
-    $('lives').innerHTML = Array.from({ length: C.startLives }, (_, i) => '<span class="' + (i < r.lives ? '' : 'off') + '">' + G.Art.html('life', 16) + '</span>').join('');
+    const r = G.run, w = G.Run.wave(r.wave), busy = S.mode !== 'idle';
+    $('wave').innerHTML = G.Run.stage(r.wave).name + ' ' + r.wave + '<small>' + (r.wave > C.lastWave ? ' 無限' : '/' + C.lastWave) + '</small>';
+    $('lives').innerHTML = Array.from({ length: G.Run.maxLives(r) }, (_, i) => '<span class="' + (i < r.lives ? '' : 'off') + '">' + G.Art.html('life', 16) + '</span>').join('');
     $('gold').innerHTML = r.gold + '<small>G</small>';
     const sum = {}; for (const g of w.groups) sum[g[0]] = (sum[g[0]] || 0) + g[1];
     $('fore').className = w.type;
@@ -65,6 +67,8 @@
       F.hidden.delete(u.uid); F.welcome(u);
       note(G.Art.html(u.id, 28) + '<b>' + DATA.units[u.id].name + '</b><span class="st">' + rankText(u) + '</span><span class="tr">' + DATA.traits[u.trait].name + (u.pos === null ? '・控えへ' : '') + '</span>');
     }
+    // 続けて揃うほど派手に知らせる
+    if (res.hits.length && G.run.streak > 1) { note('<b>' + G.run.streak + '回連続で的中!</b>', true, 1600); G.Audio.play('streak', G.run.streak); }
     if (res.hits.length > 1) note('<b>' + res.hits.length + 'ライン同時!</b>', true, 1600);
     refresh();
     if (res.hits.some(h => h.sym === 'wild')) note('<b>ジョーカーが揃った! 道化師がやって来た</b>', true, 2600);
@@ -91,6 +95,18 @@
   F.onDrop = (u, pos) => { const m = G.Run.move(G.run, u.uid, pos); if (m) say(m); else G.Audio.play('tap'); refresh(); };
   F.onTap = u => { G.Audio.play('tap'); G.Menus.sheet(u); };
 
+  // ---- 演出 ----
+  // 画面いっぱいの帯。強敵やステージの切り替わりで出す(操作のじゃまはしない)
+  function banner(big, small, cls) {
+    const el = $('banner'); clearTimeout(banner.t); el.className = cls || ''; el.innerHTML = '<b>' + big + '</b><span>' + small + '</span>'; el.hidden = false;
+    el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; banner.t = setTimeout(() => { el.hidden = true; }, set.quick ? 700 : 1500);
+  }
+  let shown = '';
+  function stageBanner() {
+    const st = G.Run.stage(G.run.wave), id = G.run.seed + ':' + Math.ceil(G.run.wave / 5); if (shown === id) return; shown = id;
+    banner(st.name, G.run.wave > C.lastWave ? '無限モード ウェーブ' + G.run.wave + 'から' : 'ステージ' + (DATA.stages.indexOf(st) + 1), 'st-' + st.id);
+  }
+
   // ---- 戦闘 ----
   function go() {
     G.Audio.unlock(); if (S.mode !== 'idle') return;
@@ -98,6 +114,7 @@
     if (S.options.length && !warned) { warned = true; say('ナッジで揃えられます。もう一度押すと戦闘開始'); return; }
     warned = false; F.fx = []; F.lunge = {}; F.drag = null; F.battle = G.Run.startBattle(G.run); acc = 0; ending = 0;
     $('fore').querySelector('.kind').textContent = G.FieldView.battle.type === 'normal' ? '' : KIND[G.FieldView.battle.type]; $('toast').innerHTML = ''; $('prep').hidden = $('gold').hidden = $('shop').hidden = true; $('fight').hidden = false; $('fore').disabled = true; speeds(); layout();
+    if (F.battle.type !== 'normal') { const id = G.Run.wave(G.run.wave).groups[0][0]; banner(DATA.enemies[id].name, KIND[F.battle.type] + 'あらわる', 'danger'); G.Audio.play('boss'); }
   }
   function speeds() { document.querySelectorAll('#speeds button').forEach(b => b.classList.toggle('on', +b.dataset.s === set.speed)); }
   function tickBattle(dt) {
@@ -110,54 +127,66 @@
       if (b.result) { ending = 0.7; acc = 0; }
     } else if (ending > 0 && (ending -= dt) <= 0) result();
   }
+  // 勲章を受け取り、記録を更新する。お試しモードではもらえない
+  function award(res) {
+    if (G.run.trial) return 0;
+    const m = G.Save.meta(), n = G.Run.points(G.run); G.run.paid = (G.run.paid || 0) + n; m.points += n; m.best = Math.max(m.best, res.wave);
+    if (res.over === 'clear') m.clears++; else m.runs++;
+    G.Save.write('meta', m); return n;
+  }
   function result() {
     const b = F.battle, before = G.run.lives, res = G.Run.finish(G.run, b); F.left = null;
-    if (G.run.over) { if (!G.run.trial) G.Save.drop('run'); } else saveRun();
+    // クリアしたランは、無限モードへ続けられるように残しておく
+    const got = res.over ? award(res) : 0;
+    if (res.over === 'lose') { if (!G.run.trial) G.Save.drop('run'); } else saveRun();
     G.Audio.play(res.over === 'lose' || !res.win ? 'lose' : 'win');
     const lost = before - G.run.lives, best = b.list.filter(o => o.side === 'u' && o.uid).sort((x, y) => y.dealt - x.dealt)[0];
     const rows = '<div class="rows"><div><span>倒した敵</span><b>' + b.kills + '/' + b.total + '</b></div>' +
       (b.passed ? '<div><span>城門を抜けた敵</span><b class="down">' + b.passed + '体</b></div>' : '') +
       (!res.over && lost ? '<div><span>ライフ</span><b class="down">' + before + ' → ' + G.run.lives + '</b></div>' : '') +
       (best && best.dealt ? '<div><span>一番の活躍</span><b>' + (DATA.units[best.key] || DATA.pets[best.key]).name + '</b></div>' : '') +
-      (!res.over ? '<div><span>報酬' + (res.win ? '' : '(全滅のため半分)') + '</span><b class="up">+' + (res.gold + res.bonus) + 'G</b></div>' : '') + '</div>';
+      (!res.over ? '<div><span>報酬' + (res.win ? '' : '(全滅のため半分)') + '</span><b class="up">+' + (res.gold + res.bonus) + 'G</b></div>' : '') +
+      (res.over ? '<div><span>王家の勲章</span><b class="up">' + (G.run.trial ? 'お試しでは入りません' : '+' + got + '個(合計' + G.Save.meta().points + ')') + '</b></div>' : '') + '</div>';
     if (res.over) {
-      const clear = res.over === 'clear', type = DATA.waves[res.wave - 1].type;
-      modal('<h2>' + (clear ? '森を守りきった' : '城門が破られた') + '</h2><p>' + (clear ? '森の全' + C.lastWave + 'ウェーブをクリアしました。' : type !== 'normal' && !res.win ? KIND[type] + '戦で全滅したため、ウェーブ' + res.wave + 'で終了です。' : 'ウェーブ' + res.wave + 'でライフがなくなりました。') + '</p>' + rows +
-        '<button class="big main" data-a="n">もう一度はじめる</button><button class="big" data-a="t">タイトルへ</button>', { n: () => fresh(G.run.trial), t: title });
+      const clear = res.over === 'clear', type = G.Run.wave(res.wave).type;
+      modal('<h2>' + (clear ? '王国を守りきった!' : '城門が破られた') + '</h2><p>' + (clear ? '全' + C.lastWave + 'ウェーブをクリアしました。同じ仲間のまま、どこまでも続く無限モードへ進めます。' : type !== 'normal' && !res.win ? KIND[type] + '戦で全滅したため、ウェーブ' + res.wave + 'で終了です。' : 'ウェーブ' + res.wave + 'でライフがなくなりました。') + '</p>' + rows +
+        (clear ? '<button class="big main" data-a="e">無限モードへ進む</button>' : '<button class="big main" data-a="n">もう一度はじめる</button>') + (G.run.trial ? '' : '<button class="big" data-a="u">王国の強化</button>') + '<button class="big" data-a="t">タイトルへ</button>', { n: () => fresh(G.run.trial), e: endless, u: () => { title(); G.Menus.upgrade(title); }, t: title });
     } else modal('<h2>' + (res.win ? (lost ? '勝ったが、抜けられた' : '守りきった') : '全滅した') + '</h2>' + rows + '<button class="big main" data-a="n">ウェーブ' + G.run.wave + 'の準備へ</button>', { n: () => { close(); prepare(); if (G.run.corePick) G.Menus.cores(); } });
   }
 
   // ---- 進行 ----
+  function endless() { G.Run.goEndless(G.run); saveRun(); close(); prepare(); if (G.run.corePick) G.Menus.cores(); }
   function prepare() {
     F.battle = null; F.fx = []; F.hidden.clear(); $('fight').hidden = true; $('prep').hidden = $('gold').hidden = $('shop').hidden = false; $('fore').disabled = false;
-    S.mode = 'idle'; S.done = null; S.set(G.run.grid); layout(); refresh();
+    S.mode = 'idle'; S.done = null; S.set(G.run.grid); layout(); refresh(); if (started) stageBanner();
   }
   function fresh(trial) {
-    G.run = G.Run.create((Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0, trial === true);
-    saveRun(); close(); prepare(); say(G.run.trial ? 'お試しモード:お金たっぷりで試せます' : 'まずは「回す」で仲間を呼びましょう');
+    G.run = G.Run.create((Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0, trial === true, trial === true ? {} : G.Save.meta().up);
+    started = true; saveRun(); close(); prepare(); say(G.run.trial ? 'お試しモード:お金たっぷりで試せます' : 'まずは「回す」で仲間を呼びましょう');
   }
   function title() {
-    const s = G.Save.run(); if (!G.run || G.run.over) { G.run = G.Run.create(1); } prepare();
-    modal(LOGO + '<p>森の奥から魔物の軍勢が迫る。王国に残された切り札は、城の地下に眠る黄金の巨大スロットマシン。リールを回して兵士を召喚し、城門を守れ。</p>' +
-      (G.rot ? '<p class="up">iPhoneを横に持って遊んでください。</p>' : '') + '<p>同じ絵柄を3つ揃えると兵士が来ます。仲間を押すと、他の仲間を吸収させて強化できます。城門を抜けた敵の数だけライフが減ります。</p>' +
-      ((s ? '<button class="big main" data-a="c">つづきから(ウェーブ' + s.wave + ')</button><button class="big" data-a="n">はじめから</button>' : '<button class="big main" data-a="n">はじめる</button>') + '<button class="big" data-a="y">お試し(お金たっぷり)</button>'), {
-        c: () => { G.Audio.unlock(); G.run = s; close(); prepare(); if (G.run.corePick) G.Menus.cores(); },
+    const s = G.Save.run(), m = G.Save.meta(); started = false; if (!G.run || G.run.over) { G.run = G.Run.create(1); } prepare();
+    modal(LOGO + '<p>魔物の軍勢が迫る。切り札は、城の地下に眠る黄金の巨大スロットマシン。兵士を召喚し、城門を守れ。</p>' +
+      (G.rot ? '<p class="up">iPhoneを横に持って遊んでください。</p>' : '') + '<p>同じ絵柄を3つ揃えると兵士が来ます。仲間を押すと、他の仲間を吸収させて強化できます。城門を抜けた敵の数だけライフが減ります。</p>' + (m.best ? '<p class="st">最高ウェーブ ' + m.best + (m.clears ? ' / クリア ' + m.clears + '回' : '') + '</p>' : '') +
+      ((s ? '<button class="big main" data-a="c">' + (s.over ? '無限モードへ進む' : 'つづきから(ウェーブ' + s.wave + ')') + '</button><button class="big" data-a="n">はじめから</button>' : '<button class="big main" data-a="n">はじめる</button>') + '<button class="big" data-a="u">王国の強化(勲章' + m.points + ')</button><button class="big" data-a="y">お試し(お金たっぷり)</button>'), {
+        u: () => G.Menus.upgrade(title),
+        c: () => { G.Audio.unlock(); G.run = s; started = true; if (s.over) { endless(); return; } close(); prepare(); if (G.run.corePick) G.Menus.cores(); },
         y: () => { G.Audio.unlock(); fresh(true); },
         n: b => { G.Audio.unlock(); if (s && b.dataset.ok !== '1') { b.dataset.ok = '1'; b.textContent = '今の記録を消してはじめる'; return; } fresh(); } });
   }
   function menu() {
     const wasFight = !!F.battle;
-    modal('<h2>設定</h2><button class="big" data-a="s">効果音:' + (set.sound ? 'オン' : 'オフ') + '</button><button class="big" data-a="t">タイトルへ戻る</button><p >ウェーブの始まりで自動保存しています。' + (wasFight ? '今の戦闘は準備からやり直しになります。' : '途中で閉じると、このウェーブの始めに戻ります。') + '</p><button class="big main" data-a="x">閉じる</button>', {
-      s: b => { set.sound = G.Audio.on = !set.sound; saveSet(); G.Audio.unlock(); b.textContent = '効果音:' + (set.sound ? 'オン' : 'オフ'); }, t: title, x: close });
+    modal('<h2>設定</h2><button class="big" data-a="s">効果音:' + (set.sound ? 'オン' : 'オフ') + '</button><button class="big" data-a="q">演出:' + (set.quick ? '短い' : 'ふつう') + '</button><button class="big" data-a="t">タイトルへ戻る</button><p >ウェーブの始まりで自動保存しています。' + (wasFight ? '今の戦闘は準備からやり直しになります。' : '途中で閉じると、このウェーブの始めに戻ります。') + '</p><p>演出を「短い」にすると、スロットと昇格の演出が早く終わります。回転中に画面を押しても飛ばせます。</p><button class="big main" data-a="x">閉じる</button>', {
+      s: b => { set.sound = G.Audio.on = !set.sound; saveSet(); G.Audio.unlock(); b.textContent = '効果音:' + (set.sound ? 'オン' : 'オフ'); }, q: b => { set.quick = S.quick = !set.quick; saveSet(); b.textContent = '演出:' + (set.quick ? '短い' : 'ふつう'); }, t: title, x: close });
   }
   function foes() {
-    const w = DATA.waves[G.run.wave - 1], ids = [...new Set(w.groups.map(g => g[0]))];
+    const w = G.Run.wave(G.run.wave), ids = [...new Set(w.groups.map(g => g[0]))];
     modal('<h2>ウェーブ' + G.run.wave + 'の敵</h2>' + (w.type !== 'normal' ? '<p>' + KIND[w.type] + '戦です。全滅するとその場で終了します。</p>' : '') + ids.map(id => '<div class="foe">' + G.Art.html(id, 48) + '<div>' + DATA.enemies[id].name + ' ×' + w.groups.filter(g => g[0] === id).reduce((a, g) => a + g[1], 0) + '<small>' + DATA.enemies[id].text + '</small></div></div>').join('') + '<button class="big main" data-a="x">閉じる</button>', { x: close });
   }
 
   function frame(now) {
     const dt = Math.min(0.1, (now - prev) / 1000 || 0); prev = now;
-    if (F.battle) { if ($('modal').hidden) { tickBattle(dt); F.update(dt * Math.min(2, set.speed)); } } else { S.update(dt); S.draw(); F.update(dt); }
+    if (F.battle) { if ($('modal').hidden) { tickBattle(dt); F.update(dt * Math.min(2, set.speed)); } } else { S.update(set.quick ? dt * 2.5 : dt); S.draw(); F.update(dt); }
     F.draw(F.battle && !F.battle.result ? acc / G.Battle.DT : 1);
     requestAnimationFrame(frame);
   }
@@ -172,4 +201,7 @@
   G.Art.load(); S.init($('slot')); F.init($('field')); layout(); addEventListener('resize', layout); addEventListener('orientationchange', () => setTimeout(layout, 300));
   if (document.fonts) document.fonts.load('14px DotJP', '王国'); // 戦場の文字にも使うので先に読む
   title(); requestAnimationFrame(frame);
+  // 一度開けば、電波がなくても遊べるようにする。番号は index.html の ?v= と同じ
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') { const v = (document.querySelector('script[src*="main.js"]').src.split('v=')[1] || '0'); navigator.serviceWorker.register('sw.js?v=' + v).catch(() => {}); }
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 })();

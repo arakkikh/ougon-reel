@@ -35,7 +35,7 @@ console.log('OK 出目の保証 | 1回で揃う率', (hit / spins * 100).toFixed
   r = mk(3, 3); G.Run.finish(r, { result: 'lose', passed: 2 }); assert.equal(r.lives, 1); assert.equal(r.gold, 660);
   r = mk(3, 3); G.Run.finish(r, { result: 'lose', passed: 3 }); assert.equal(r.over, 'lose');
   r = mk(5, 3); G.Run.finish(r, { result: 'lose', passed: 1 }); assert.equal(r.over, 'lose');
-  r = mk(10, 3); G.Run.finish(r, { result: 'win', passed: 0 }); assert.equal(r.over, 'clear');
+  r = mk(30, 3); G.Run.finish(r, { result: 'win', passed: 0 }); assert.equal(r.over, 'clear');
   console.log('OK ライフと終了条件'); }
 { // 配置: 7体目は控え、入れ替え、最後の1体は売れない
   const r = G.Run.create(5); for (let i = 0; i < 8; i++) G.Run.summon(r, 'kettou');
@@ -78,6 +78,29 @@ console.log('OK 出目の保証 | 1回で揃う率', (hit / spins * 100).toFixed
   let r = G.Run.create(9); r.gold = 5000; r.next.joker = true; r.next.sure = true; const s = G.Run.spin(r); assert.equal(s.grid[1][2], 'wild'); assert(s.hits.length); assert(!r.next.joker && !r.next.sure);
   for (const id in DATA.cores) { const q = G.Run.create(4); G.Run.summon(q, 'yumi'); const c0 = G.Run.spinCost(q), a = JSON.stringify([c0, G.Run.weights(q), q.nudgeLeft, G.Run.stats(q.units[0], q), G.Run.core(q, 'interest'), G.Run.core(q, 'absorb')]); G.Run.addCore(q, id); assert.notEqual(JSON.stringify([G.Run.spinCost(q), G.Run.weights(q), q.nudgeLeft, G.Run.stats(q.units[0], q), G.Run.core(q, 'interest'), G.Run.core(q, 'absorb')]), a, id); }
   r = G.Run.create(2); r.wave = 5; G.Run.summon(r, 'yumi'); G.Run.finish(r, { result: 'win', passed: 0 }); assert.equal(r.corePick.length, 3); assert(G.Run.takeCore(r, r.corePick[1])); assert.equal(r.cores.length, 1); console.log('OK 道具とコア'); }
-{ // 敵は必ず画面の右端の外から出る(ボスが呼ぶ手下を除く)
-  for (let w = 1; w <= DATA.config.lastWave; w++) { const r = G.Run.create(w); r.wave = w; G.Run.summon(r, 'kihei'); const b = G.Run.startBattle(r), seen = new Set(); while (!b.result) { const call = b.events.length; G.Battle.step(b); const called = b.events.slice(call).some(e => e.k === 'call'); for (const o of b.list) if (o.side === 'e' && !seen.has(o.id)) { seen.add(o.id); if (!(called && o.key === 'sapling')) assert(o.y < G.Battle.EDGE - 8, '途中から出た ' + o.key + o.y); } } }
-  console.log('OK 敵は奥から出る'); }
+{ // 敵は必ず画面の右端の外から出る(ボスが呼ぶ手下を除く)。現れた瞬間の位置を調べる
+  const org = G.Battle.spawn; let n = 0, calling = false; const timed = G.Battle.timed;
+  G.Battle.timed = (...a) => { calling = true; timed(...a); calling = false; };
+  G.Battle.spawn = (b, id, x, y) => { if (!calling) { n++; assert(y <= G.Battle.EDGE - 10, '途中から出た ' + id + y); } org(b, id, x, y); };
+  for (let w = 1; w <= 36; w++) { const r = G.Run.create(w); r.wave = w; G.Run.summon(r, 'kihei'); G.Battle.runToEnd(G.Run.startBattle(r)); }
+  G.Battle.spawn = org; G.Battle.timed = timed; console.log('OK 敵は奥から出る', n + '体'); }
+{ // ウェーブとステージ: 5の倍数は強敵、10の倍数はボス。無限モードでも続く
+  for (let n = 1; n <= 75; n++) { const w = G.Run.wave(n); assert.equal(w.type, n % 10 === 0 ? 'boss' : n % 5 === 0 ? 'strong' : 'normal', 'W' + n); for (const g of w.groups) assert(DATA.enemies[g[0]], g[0]); }
+  assert.equal([1, 5, 6, 11, 16, 21, 26, 30, 31].map(n => G.Run.stage(n).name).join(), '森,森,洞窟,荒野,遺跡,灼熱の地獄,異空間,異空間,森');
+  for (let n = 2; n < 80; n++) for (const k of ['enemyHp', 'enemyAtk']) assert(G.Battle.growth(DATA.config[k], n) > G.Battle.growth(DATA.config[k], n - 1)); console.log('OK ウェーブとステージ'); }
+{ // 覚醒: Lv30/60/100で1つずつ増え、すべて戦闘で効く
+  for (const id in DATA.units) { const r = G.Run.create(5), u = G.Run.summon(r, id); u.trait = 'hiroi'; let before = null;
+    for (const [lv, n] of [[29, 0], [30, 1], [59, 1], [60, 2], [99, 2], [100, 3]]) { u.lv = lv; assert.equal(G.Run.awakened(u).length, n); if (n && DATA.awakenLevels.includes(lv)) { const s = G.Run.stats(u), S = JSON.stringify([G.Battle.skill(u), G.Run.awakened(u).map(a => a.stat || 0)]); assert.notEqual(S, before, id + lv); before = S; } else before = JSON.stringify([G.Battle.skill(u), G.Run.awakened(u).map(a => a.stat || 0)]); }
+    const base = JSON.stringify(DATA.units[id].skill); r.wave = 25; G.Battle.runToEnd(G.Run.startBattle(r)); assert.equal(JSON.stringify(DATA.units[id].skill), base); }
+  console.log('OK 覚醒(全35職)'); }
+{ // 永続強化10種がすべて効き、買いすぎできない
+  assert.equal(Object.keys(DATA.perks).length, 10); const see = r => JSON.stringify([r.gold, r.lives, r.nudgeLeft, r.units.length, r.shop.items.length, G.Run.price(r, 200), G.Run.stats({ id: 'yari', lv: 9, roll: { hp: 1, atk: 1, rate: 1 }, trait: 'hiroi' }, r), G.Run.perk(r, 'reward'), G.Run.perk(r, 'roll')]);
+  const base = see(G.Run.create(8)); for (const id in DATA.perks) assert.notEqual(see(G.Run.create(8, false, { [id]: 1 })), base, id);
+  const m = { points: 9999, up: {} }; for (const id in DATA.perks) { const c = DATA.perks[id].cost; c.forEach(() => assert.equal(G.Run.buyPerk(m, id), null)); assert.equal(G.Run.buyPerk(m, id), 'もう最大です'); }
+  const all = Object.values(DATA.perks).flatMap(p => p.cost).reduce((a, b) => a + b); assert.equal(m.points, 9999 - all); assert.equal(G.Run.buyPerk({ points: 1, up: {} }, 'purse'), '勲章が足りません');
+  const r = G.Run.create(8, false, { talent: 3 }); for (let i = 0; i < 300; i++) { const u = G.Run.summon(r, 'yumi'); assert(Math.min(u.roll.hp, u.roll.atk, u.roll.rate) >= 0.91 - 1e-9); } console.log('OK 永続強化 | 全部で勲章' + all + '個'); }
+{ // クリア → 無限モード。勲章は二重にもらえない
+  const r = G.Run.create(4); G.Run.summon(r, 'yumi'); r.wave = 30; const res = G.Run.finish(r, { result: 'win', passed: 0 }); assert.equal(res.over, 'clear'); const n = G.Run.points(r); assert.equal(n, 30 + 12 + DATA.config.pointClear); r.paid += n; assert.equal(G.Run.points(r), 0);
+  assert(G.Run.goEndless(r)); assert.equal(r.wave, 31); assert.equal(r.over, null); assert.equal(r.corePick.length, 3); assert(!G.Run.goEndless(r)); G.Run.finish(r, { result: 'win', passed: 0 }); assert.equal(r.wave, 32); r.wave = 40; G.Run.finish(r, { result: 'lose', passed: 0 }); assert.equal(r.over, 'lose'); assert.equal(G.Run.points(r), 9 + 2); console.log('OK クリアと無限モード'); }
+{ // 後ろを狙う敵は、前衛がいても後衛へ向かう
+  const r = G.Run.create(1), a = G.Run.summon(r, 'senshi'), z = G.Run.summon(r, 'yumi'); a.pos = 1; z.pos = 9; const b = G.Run.startBattle(r); b.queue = []; G.Battle.spawn(b, 'bat', 20, 60); const bat = b.list[2]; bat.hp = bat.max = 1e6; bat.atk = 0.1; for (let i = 0; i < 120; i++) G.Battle.step(b); const back = b.list.find(o => o.uid === z.uid); assert(G.Battle.gap(bat, back) <= bat.range + 1, '後衛に届いていない'); console.log('OK 後衛を狙う敵'); }
