@@ -5,7 +5,7 @@ const all = () => { const s = {}; for (const id in DATA.tree) s[id] = 1; return 
   const r = R.create(3), u = put(r, 'yari'); const f = (id, x) => put(r, id, x);
   assert.equal(R.markPlan(u, f('yumi')).kind, 'new'); R.absorb(r, u.uid, r.units[1].uid); assert.deepEqual(u.marks, [{ id: 'yumi_normal', lv: 1 }]);
   R.absorb(r, u.uid, f('yumi').uid); assert.equal(u.marks[0].lv, 2);
-  let g = f('mahou', { grade: 'rare' }), lv = u.lv, base = R.absorbGain(r, u, g, 0), gain = R.absorbGain(r, u, g); assert.equal(R.markPlan(u, g).kind, 'full'); assert.equal(gain, base + 2); R.absorb(r, u.uid, g.uid); assert.equal(u.lv, lv + gain); assert.equal(u.marks.length, 1);
+  let g = f('mahou', { grade: 'rare' }), lv = u.lv, base = R.absorbGain(r, u, g, 0), gain = R.absorbGain(r, u, g); assert.equal(R.markPlan(u, g).kind, 'full'); assert.equal(gain, base + 3); R.absorb(r, u.uid, g.uid); assert.equal(u.lv, lv + gain); assert.equal(u.marks.length, 1);
   g = f('mahou', { grade: 'rare' }); lv = u.lv; R.absorb(r, u.uid, g.uid, 0); assert.equal(u.lv, lv + base); assert.equal(u.marks[0].id, 'mahou_rare');
   for (const k in DATA.markSlots) assert.equal(R.markSlots({ id: 'yumi', grade: k === 'normal' ? undefined : k }), DATA.markSlots[k]);
   const lock = f('yumi', { lock: true }); assert.equal(R.absorb(r, u.uid, lock.uid), null); assert.equal(R.sell(r, lock.uid), '鍵がかかっています'); f('yumi'); const n = R.bench(r).length; R.absorbAll(r, u.uid); assert(r.units.includes(lock)); assert(R.bench(r).length <= n);

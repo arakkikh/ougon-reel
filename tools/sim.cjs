@@ -7,7 +7,7 @@ if (part === undefined) {
   for (let i = 0; i < P; i++) fork(__filename, [N, stage, mode, open, i + '/' + P]).on('message', m => { all.push(...m); }).on('exit', c => { if (c) process.exitCode = 1; if (--left === 0) report(all); });
 } else {
   const { playRun, campaign } = require('./load.cjs'), [i, P] = part.split('/').map(Number), T = JSON.parse(process.env.TUNE || '{}'), out = [];
-  for (const k in T) if (k === 'foe') for (const e in T.foe) Object.assign(DATA.enemies[e], T.foe[e]); else if (k === 'power') T.power.forEach((p, q) => { DATA.stages[q].power = p; }); else if (k === 'modes') for (const e in T.modes) Object.assign(DATA.modes[e], T.modes[e]); else DATA.config[k] = T[k];
+  for (const k in T) if (k === 'foe') for (const e in T.foe) Object.assign(DATA.enemies[e], T.foe[e]); else if (k === 'power') T.power.forEach((p, q) => { DATA.stages[q].power = p; }); else if (k === 'tune') for (const e in T.tune) DATA.stages[e].tune = T.tune[e]; else if (k === 'modes') for (const e in T.modes) Object.assign(DATA.modes[e], T.modes[e]); else DATA.config[k] = T[k];
   // 安い順に open 個を解放した状態
   const skills = {}; for (let k = 0; k < open; k++) { const id = Object.keys(DATA.tree).filter(x => !skills[x] && (!DATA.tree[x].from || skills[DATA.tree[x].from])).sort((a, b) => DATA.tree[a].cost - DATA.tree[b].cost)[0]; if (id) skills[id] = 1; }
   for (let s = i + 1; s <= N; s += P) {

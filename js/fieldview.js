@@ -8,14 +8,15 @@ G.FieldView = {
   init(cv) {
     const F = G.FieldView; F.cv = cv; F.c = cv.getContext('2d'); F.resize();
     cv.addEventListener('pointerdown', e => {
-      if (F.drag) return; const [x, y] = G.local(e, cv); if (F.battle) { F.focusAt(x, y); return; } const u = F.unitAt(x, y); if (!u) return;
+      if (F.drag) return; const [x, y] = G.local(e, cv); if (F.battle) { F.focusAt(x, y); const o = F.battle.list.find(q => q.id === F.focus), w = o && o.uid && G.run.units.find(q => q.uid === o.uid); clearTimeout(F.press); if (w) F.press = setTimeout(() => F.onHold(w), 450); return; } const u = F.unitAt(x, y); if (!u) return;
       F.drag = { u, x, y, sx: x, sy: y, moved: false, pid: e.pointerId };
+      const d = F.drag; d.timer = setTimeout(() => { if (F.drag === d && !d.moved) { d.held = true; F.onHold(u); } }, 450); // 長押しで刻印の説明
       try { cv.setPointerCapture(e.pointerId); } catch (er) { /* 古い端末 */ }
     });
     cv.addEventListener('pointermove', e => { const d = F.drag; if (!d || d.pid !== e.pointerId) return; [d.x, d.y] = G.local(e, cv); if (Math.hypot(d.x - d.sx, d.y - d.sy) > 8) d.moved = true; });
-    cv.addEventListener('pointerup', e => { const d = F.drag; if (!d || d.pid !== e.pointerId) return; F.drag = null;
-      if (!d.moved) F.onTap(d.u); else { const t = F.dropAt(d.x, d.y); if (t !== undefined) F.onDrop(d.u, t); } });
-    cv.addEventListener('pointercancel', () => { F.drag = null; });
+    cv.addEventListener('pointerup', e => { clearTimeout(F.press); const d = F.drag; if (!d || d.pid !== e.pointerId) return; F.drag = null; clearTimeout(d.timer); if (d.held) { F.onRelease(); return; }
+      const s = d.moved && F.stackAt(d.x, d.y, d.u); if (!d.moved) F.onTap(d.u); else if (s) F.onStack(s, d.u); else { const t = F.dropAt(d.x, d.y); if (t !== undefined) F.onDrop(d.u, t); } });
+    cv.addEventListener('pointercancel', () => { clearTimeout(F.press); if (F.drag) clearTimeout(F.drag.timer); F.drag = null; F.onRelease(); });
   },
   // 戦闘中に味方を押すと、その攻撃範囲を見せる(もう一度押すと消える)
   focusAt(x, y) {
@@ -53,6 +54,9 @@ G.FieldView = {
     for (const u of G.run.units) { if (F.hidden.has(u.uid)) continue; const p = F.place(u), d = Math.hypot(p[0] - x, p[1] - y); if (d < bd) { bd = d; best = u; } }
     return best;
   },
+  // ドラッグ中の仲間 u を吸収させると、刻印の段階が上がる相手
+  canStack(t, u) { return t !== u && !u.lock && !G.FieldView.hidden.has(t.uid) && G.Run.markPlan(t, u).kind === 'up'; },
+  stackAt(x, y, u) { const F = G.FieldView; let best = null, bd = 27; for (const t of G.run.units) if (F.canStack(t, u)) { const p = F.place(t), d = Math.hypot(p[0] - x, p[1] - y); if (d < bd) { bd = d; best = t; } } return best; },
   dropAt(x, y) {
     const F = G.FieldView, v = F.view(); if (y > v.h) return null;
     let best, bd = v.s * 13; for (let i = 0; i < 12; i++) { const p = G.Battle.cell(i), d = Math.hypot(v.X(p.y) - x, v.Y(p.x) - y); if (d < bd) { bd = d; best = i; } }
@@ -65,15 +69,19 @@ G.FieldView = {
     for (const e of events) {
       if (e.k === 'hit') {
         const magic = e.kind === 'magic', big = e.kind === 'smash';
-        F.fx.push({ k: 'num', x: e.x - 5, y: e.y + (Math.random() - 0.5) * 6, n: e.n, t: 0, life: 0.6, col: e.side === 'u' ? '#ff9aa8' : e.crit ? '#ffd84a' : '#ffffff', big: e.crit });
+        const toxic = e.kind === 'venom' || e.kind === 'dot'; F.fx.push({ k: 'num', x: e.x - 5, y: e.y + (Math.random() - 0.5) * 6, n: e.n, t: 0, life: 0.6, col: toxic ? '#8bea4a' : e.side === 'u' ? '#ff9aa8' : e.crit ? '#ffd84a' : '#ffffff', big: e.crit });
         if (far.includes(e.kind)) F.fx.push({ k: 'shot', x: e.fx, y: e.fy, tx: e.x, ty: e.y, t: 0, life: 0.16, magic, col: e.side === 'u' ? '#ff8f70' : '#fff0c0' });
+        if (toxic) continue;
         F.lunge[e.from] = { t: 0.2, dy: far.includes(e.kind) ? 0 : Math.sign(e.y - e.fy) * 2 };
         A.play(magic || big ? 'fire' : far.includes(e.kind) ? 'arrow' : 'melee');
         if (big) F.shake = Math.max(F.shake, e.side === 'u' ? 0.5 : 0.22);
       } else if (e.k === 'heal') { F.fx.push({ k: 'num', x: e.x - 6, y: e.y, n: '+' + e.n, t: 0, life: 0.7, col: '#7fe884' }); A.play('heal'); }
       else if (e.k === 'area') F.fx.push({ k: 'ring', x: e.x, y: e.y, r: e.r, t: 0, life: 0.3, col: e.side !== 'u' ? '#ff5a68' : e.magic ? '#d79bff' : '#ffb84d' });
       else if (e.k === 'song') { F.fx.push({ k: 'ring', x: e.x, y: e.y, r: 46, t: 0, life: 0.7, col: '#e86ad0' }, { k: 'ring', x: e.x, y: e.y, r: 28, t: 0, life: 0.7, col: '#ffe27a' }); A.play('bell'); }
-      else if (e.k === 'bolt') { F.fx.push({ k: 'thrust', x: e.x, y: e.y, tx: e.tx, ty: e.ty, t: 0, life: 0.25, col: '#8fd8ff' }); A.play('fire'); }
+      else if (e.k === 'bolt') { F.fx.push({ k: 'thrust', x: e.x, y: e.y, tx: e.tx, ty: e.ty, t: 0, life: 0.25, col: e.soft ? '#d79bff' : '#8fd8ff' }); if (!e.soft) A.play('fire'); }
+      else if (e.k === 'miss' || e.k === 'block') F.fx.push({ k: 'num', x: e.x - 6, y: e.y, n: e.k === 'miss' ? 'はずれ' : '防いだ', t: 0, life: 0.6, col: e.k === 'miss' ? '#c9bfd6' : '#8fd0ff' });
+      else if (e.k === 'power') F.fx.push({ k: 'ring', x: e.x, y: e.y, r: 10, t: 0, life: 0.4, col: '#ff9a4a' });
+      else if (e.k === 'push') F.fx.push({ k: 'thrust', x: e.x, y: e.y + 9, tx: e.x, ty: e.y, t: 0, life: 0.25, col: '#ffffff' });
       else if (e.k === 'burst') F.fx.push({ k: 'ring', x: e.x, y: e.y, r: e.r, t: 0, life: 0.4, col: e.col });
       else if (e.k === 'meteor') F.fx.push({ k: 'beam', x: e.x, y: e.y, t: 0, life: 0.35, col: '#ff8a2e' }, { k: 'ring', x: e.x, y: e.y, r: 9, t: 0, life: 0.45, col: '#ffcf4a' });
       else if (e.k === 'stun') F.fx.push({ k: 'num', x: e.x, y: e.y, n: '気絶', t: 0, life: 0.6, col: '#ffe27a' });
@@ -155,7 +163,10 @@ G.FieldView = {
     F.text(c, '控え', F.padL + 22, F.h - F.padB - F.BENCH / 2 + 1, 13, '#d9c3ae');
     const b = F.shownBench();
     for (let i = 0; i < Math.max(6, b.length); i++) { const q = F.benchPos(i, b.length), w = Math.min(44, q[2] - 4); c.fillStyle = i >= G.Run.maxBench(G.run) ? '#8d2140' : '#271826'; c.fillRect(Math.round(q[0] - w / 2), v.h + 6, w, F.BENCH - 10); }
+    // 上級から上は、枠の色で区別する(上級=金)
+    for (const u of G.run.units) if (u.grade && !F.hidden.has(u.uid) && !(d && d.u === u)) { const p = F.place(u), n = b.length, w = u.pos !== null ? Math.round(14.8 * s) - 4 : Math.min(44, F.benchPos(0, n)[2] - 4), h = u.pos !== null ? Math.round(12 * s) - 4 : F.BENCH - 10; c.strokeStyle = DATA.grades[u.grade].color; c.lineWidth = 2; c.strokeRect(Math.round(p[0] - w / 2) + 1, Math.round(u.pos !== null ? p[1] - h / 2 : v.h + 6) + 1, w - 2, h - 2); }
     for (const u of G.run.units.slice().sort((p, q) => (p.pos === null ? 9 : p.pos % 4) - (q.pos === null ? 9 : q.pos % 4))) if (!F.hidden.has(u.uid) && !(d && d.u === u)) { const p = F.place(u); if (u.pos !== null) F.drawUnit(c, u, p[0], p[1] + 4.8 * s, v.d); else F.drawUnit(c, u, p[0], v.h + F.BENCH - 9, G.Art.dot(34 / 32, G.dpr)); }
+    if (d) F.drawStack(c, v, d.u); F.drawAllMarks(c, v, d && d.u);
     Object.values(DATA.rows).forEach((n, i) => F.text(c, n, v.X(82 + i * 16), Math.max(8, v.Y(1.6)), 12, '#fff6dc'));
     F.text(c, '出撃 ' + G.Run.field(G.run).filter(u => !F.hidden.has(u.uid)).length + '/' + G.Run.maxField(G.run), F.w - F.padR - 8, 14, 14, '#ffd84a', 'right');
     F.drawInfo(c, v);
@@ -163,23 +174,44 @@ G.FieldView = {
     if (d) { const r = G.Battle.range(d.u, G.run); c.save(); c.beginPath(); c.rect(0, 0, F.w, v.h); c.clip(); F.rangeRing(c, v, d.x, d.y, r); c.restore(); F.drawUnit(c, d.u, d.x, d.y + 4, v.d); F.text(c, '攻撃範囲 ' + r, Math.max(50, Math.min(F.w - 50, d.x)), Math.max(12, d.y - 40), 13, '#ffd84a'); }
   },
   drawUnit(c, u, x, y, d) {
-    const F = G.FieldView, k = G.Run.rank(u); G.Art.stand(c, u.id, x, y, d, Math.floor(F.clock * 2 + u.uid * 0.5) % 2, 'u');
-    F.text(c, k, x + 14 * d, y - 5, 12, F.RANK[k]);
+    const F = G.FieldView, k = G.Run.rank(u), n = G.Figures.size(u.id), side = 14 * d + (n - 32) * d * 0.3; G.Art.stand(c, u.id, x, y, d, Math.floor(F.clock * 2 + u.uid * 0.5) % 2, 'u');
+    F.text(c, k, x + side, y - 5, 12, F.RANK[k]);
     F.aura(c, G.Run.awakened(u).length, x, y, d);
-    if (u.lv > 1) F.text(c, String(u.lv), x - 14 * d, y - 5, 12, '#ffffff');
-    if (u.grade) F.text(c, DATA.grades[u.grade].name, x, y + 5, 11, DATA.grades[u.grade].color);
-    if (G.Run.canPromote(u) && Math.floor(F.clock * 3) % 3) F.text(c, '昇格!', x, y - 34 * d, 12, '#ffd84a');
+    if (u.lv > 1) F.text(c, String(u.lv), x - side, y - 5, 12, '#ffffff');
+  },
+  // 刻印の印と段階を、足元に並べる。tight=せまい所では数字を印に重ねる
+  drawMarks(c, u, x, y, tight) {
+    const F = G.FieldView, m = u.marks || [], z = m.length < 3 && (u.pos !== null || F.battle) ? 16 : 11, bench = u.pos === null && !F.battle, w = tight ? (bench ? 13 : 17) : bench ? 27 : F.battle ? (z === 16 ? 40 : 31) : z === 16 ? 38 : 27, a = x - (m.length - 1) * w / 2;
+    m.forEach((q, i) => { const n = DATA.roman[q.lv], col = q.lv === 5 ? '#ffd84a' : '#ffffff', X = a + i * w; if (tight) { G.Art.draw(c, 'mk_' + q.id, X, y, bench ? 11 : 13); F.text(c, n, X, y + (bench ? 7 : 9), bench ? 9 : 11, col); } else { const o = z === 16 ? 2 : 0; G.Art.draw(c, 'mk_' + q.id, X - 7 - o, y + o, z); F.text(c, n, X + o / 2, y + 1 + o, z === 16 ? 13 : 11, col, 'left'); } });
+  },
+  drawAllMarks(c, v, skip) { const F = G.FieldView; for (const u of G.run.units) if (u.marks && u !== skip && !F.hidden.has(u.uid)) { const p = F.place(u); if (u.pos !== null) F.drawMarks(c, u, p[0], p[1] + 4.8 * v.s + 5, u.marks.length > 3); else F.drawMarks(c, u, p[0] - (u.marks.length > 1 ? 0 : 5), v.h + 13, u.marks.length > 1); }
+    // 「昇格!」は、ほかの印に隠れないよう最後に、Lvと素質の間へ重ねる
+    if (Math.floor(F.clock * 3) % 3) for (const u of G.run.units) if (u !== skip && !F.hidden.has(u.uid) && G.Run.canPromote(u)) { const p = F.place(u); F.text(c, '昇格!', p[0], u.pos !== null ? p[1] + 4.8 * v.s - 6 : v.h + F.BENCH - 24, 12, '#ffd84a'); } },
+  // 重ねると刻印の段階が上がる相手を光らせる
+  drawStack(c, v, u) {
+    const F = G.FieldView, k = 0.5 + 0.5 * Math.sin(F.clock * 8); for (const t of G.run.units) if (F.canStack(t, u)) { const p = F.place(t), field = t.pos !== null, r = field ? 6.4 * v.s : 20, q = G.Run.markPlan(t, u);
+      c.globalAlpha = 0.25 + 0.3 * k; c.fillStyle = '#ffe27a'; c.beginPath(); c.arc(p[0], p[1], r + 3 * k, 0, 7); c.fill(); c.globalAlpha = 1; c.strokeStyle = '#ffd84a'; c.lineWidth = 3; c.stroke(); G.Art.stand(c, t.id, p[0], field ? p[1] + 4.8 * v.s : v.h + F.BENCH - 9, field ? v.d : G.Art.dot(34 / 32, G.dpr), 0, 'u');
+      F.text(c, DATA.marks[q.id].name + ' ' + DATA.roman[q.lv], Math.max(34, Math.min(F.w - 40, p[0])), Math.max(10, p[1] - r - 5), 12, '#ffd84a'); }
+  },
+  // 刻印の段階が上がったときの大きな文字
+  pop(u, text, gold) { const F = G.FieldView, p = F.place(u); F.fx.push({ k: 'pop', x: 0, y: 0, sx: p[0], sy: p[1] - 30 - 26 * F.fx.filter(f => f.k === 'pop').length, n: text, gold, t: 0, life: 1.7 }); },
+  // 気絶=星、盲目=黒い目、毒=緑のしずく
+  drawStatus(c, o, x, top, v) {
+    const F = G.FieldView, d = Math.max(1, v.d), px = (a, b, w, h, col) => { c.fillStyle = col; c.fillRect(Math.round(a), Math.round(b), Math.max(1, Math.round(w)), Math.max(1, Math.round(h))); }; let at = x - ((o.blind > 0) + !!(o.venom || o.dot) - 1) * 8 * d;
+    if (o.stun > 0) for (let i = 0; i < 3; i++) { const a = F.clock * 5 + i * 2.094, X = x + Math.cos(a) * 11 * d, Y = top + Math.sin(a) * 3 * d; px(X - 3 * d, Y - d, 6 * d, 2 * d, '#1d1320'); px(X - d, Y - 3 * d, 2 * d, 6 * d, '#1d1320'); px(X - 2 * d, Y - d / 2, 4 * d, d, '#ffe45c'); px(X - d / 2, Y - 2 * d, d, 4 * d, '#ffe45c'); }
+    const Y = top - 13 * d;
+    if (o.blind > 0) { px(at - 7 * d, Y - 2 * d, 14 * d, 5 * d, '#ffffff'); px(at - 5 * d, Y - 4 * d, 10 * d, 9 * d, '#ffffff'); px(at - 6 * d, Y - d, 12 * d, 3 * d, '#14101c'); px(at - 4 * d, Y - 3 * d, 8 * d, 7 * d, '#14101c'); px(at - d, Y - d, 3 * d, 3 * d, '#ffffff'); px(at, Y, d, d, '#14101c'); at += 16 * d; }
+    if (o.venom || o.dot) { px(at - 4 * d, Y - 2 * d, 8 * d, 7 * d, '#17300c'); px(at - 2 * d, Y - 5 * d, 4 * d, 4 * d, '#17300c'); px(at - 3 * d, Y - d, 6 * d, 5 * d, '#8bea4a'); px(at - d, Y - 4 * d, 2 * d, 4 * d, '#8bea4a'); px(at - 2 * d, Y, d, 2 * d, '#e6ffd0'); }
   },
   // 覚醒した仲間は、足元から光の粒が立ちのぼる
   aura(c, n, x, y, d) {
     const col = ['#ffe27a', '#7fe8ff', '#ff9af0'][n - 1]; if (!n) return; c.fillStyle = col;
     for (let i = 0; i < 3 + n * 2; i++) { const p = (G.FieldView.clock * 0.7 + i * 0.37) % 1, a = i * 2.4; c.globalAlpha = 1 - p; c.fillRect(Math.round(x + Math.cos(a) * 13 * d), Math.round(y - p * 26 * d), 2 * d, 3 * d); } c.globalAlpha = 1;
   },
-  // 右の空いた場所に、陣営ボーナスとコアを並べる
+  // 右の空いた場所に、陣営ボーナスを並べる
   drawInfo(c, v) {
     const F = G.FieldView, x = F.w - F.padR - 8; let y = 34;
     for (const f of G.Battle.factions(G.Run.field(G.run).filter(u => !F.hidden.has(u.uid)))) { const d = DATA.factions[f.id]; F.text(c, d.name + ' ' + f.n + (f.next ? '/' + f.next.n : ''), x, y, 13, f.step ? d.color : '#a99bb0', 'right'); y += 17; }
-    G.run.cores.forEach((id, i) => G.Art.draw(c, 'core_' + id, x - 8 - (i % 5) * 18, v.h - 12 - Math.floor(i / 5) * 18, 16));
   },
   // 召喚された場所に金の光とコインを出す
   welcome(u) {
@@ -194,9 +226,10 @@ G.FieldView = {
       const x = v.X(wy), y = v.Y(wx) + v.s * 4, move = seen && Math.abs(o.y - o.py) + Math.abs(o.x - o.px) > 0.05;
       const f = l ? 2 : Math.floor(F.clock * (move ? 7 : 2) + o.id * 0.5) % 2, n = G.Figures.size(o.key);
       if (o.shield > 0) { c.fillStyle = 'rgba(127,196,255,.75)'; const w = 13 * v.d; c.fillRect(x - w, y - v.d * 2, w * 2, v.d * 4); }
-      G.Art.stand(c, o.key, x, y, v.d, f, o.side); if (o.wake) F.aura(c, o.wake, x, y, v.d); if (o.dot) { c.fillStyle = '#9be84a'; for (let i = 0; i < 3; i++) c.fillRect(Math.round(x + (i * 6 - 6) * v.d), Math.round(y - (4 + (F.clock * 12 + i * 5) % 14) * v.d), 2 * v.d, 2 * v.d); } if (o.slow > 0) { c.fillStyle = '#8fd8ff'; for (let i = -1; i < 2; i++) c.fillRect(Math.round(x + i * 6 * v.d), Math.round(y - v.d), 3 * v.d, v.d * 2); } bars.push([o, x, y - n * v.d * 0.98 - 3, n * v.d]);
+      const D = o.tiny > 0 ? v.d * 0.62 : v.d; G.Art.stand(c, o.key, x, y, D, f, o.side); if (o.wake) F.aura(c, o.wake, x, y, v.d); if (o.dot || o.venom) { c.fillStyle = '#9be84a'; for (let i = 0; i < 3; i++) c.fillRect(Math.round(x + (i * 6 - 6) * v.d), Math.round(y - (4 + (F.clock * 12 + i * 5) % 14) * v.d), 2 * v.d, 2 * v.d); } if (o.slow > 0) { c.fillStyle = '#8fd8ff'; for (let i = -1; i < 2; i++) c.fillRect(Math.round(x + i * 6 * v.d), Math.round(y - v.d), 3 * v.d, v.d * 2); } bars.push([o, x, y - n * D * 0.98 - 3, n * v.d, y]);
     }
     for (const [o, x, y, w0] of bars) { const w = Math.round(Math.min(90, w0 * 0.72)), X = Math.round(x - w / 2), Y = Math.max(4, Math.round(y)); c.fillStyle = '#1d1320'; c.fillRect(X - 2, Y - 2, w + 4, 7); c.fillStyle = '#5a4560'; c.fillRect(X, Y, w, 3); c.fillStyle = o.side === 'u' ? '#62d66b' : '#ff5a68'; c.fillRect(X, Y, Math.ceil(w * Math.max(0, o.hp / o.max)), 3); }
+    for (const [o, x, y, , foot] of bars) { if (o.side === 'e') F.drawStatus(c, o, x, Math.max(24, y), v); else if (o.uid) { const u = G.run.units.find(q => q.uid === o.uid); if (u && u.marks) F.drawMarks(c, u, x, foot - 1, u.marks.length > 3); } }
     for (const [o, x, y] of bars) if (o.elite) F.text(c, o.elite, x, Math.max(14, y - 10), 11, '#ffd84a');
     F.drawFx(c, v);
     if (F.comboShow) { const p = F.comboShow.t; c.globalAlpha = Math.min(1, p * 3); F.text(c, F.comboShow.n + '連続撃破!', F.padL + (F.w - F.padL) * 0.5, v.h * 0.16, 22 + Math.min(10, F.comboShow.n) + (p > 0.85 ? 6 : 0), '#ffd84a'); c.globalAlpha = 1; }
@@ -204,6 +237,7 @@ G.FieldView = {
   drawFx(c, v) {
     const F = G.FieldView, d = v.d, sq = (x, y, n, col) => { c.fillStyle = col; c.fillRect(Math.round(x - n * d / 2), Math.round(y - n * d / 2), n * d, n * d); };
     for (const f of F.fx) {
+      if (f.k === 'pop') { const q = f.t / f.life, k = Math.min(1, f.t * 7), size = (f.gold ? 30 : 25) * (1.5 - 0.5 * k); c.globalAlpha = q > 0.75 ? (1 - q) * 4 : 1; F.text(c, f.n, Math.max(90, Math.min(F.w - 90, f.sx)), Math.max(22, f.sy - q * 14), size, f.gold ? '#ffd84a' : '#ffffff'); c.globalAlpha = 1; continue; }
       const p = f.t / f.life, x = v.X(f.y), y = v.Y(f.x); c.globalAlpha = p > 0.7 ? (1 - p) / 0.3 : 1;
       if (f.k === 'num') F.text(c, f.n, Math.max(F.padL + 48, Math.min(F.w - 30, x)), Math.max(10, y - p * 18), f.big ? 20 : 14, f.col);
       else if (f.k === 'shot') { const a = v.X(f.y + (f.ty - f.y) * p), b = v.Y(f.x + (f.tx - f.x) * p); if (f.magic) { sq(a, b, 6, '#2e8fc0'); sq(a, b, 3, '#e6fdff'); } else { const g = Math.sign(v.X(f.ty) - x) || 1; c.fillStyle = f.col; c.fillRect(Math.round(a - 5 * d), Math.round(b), 10 * d, d); sq(a + g * 5 * d, b, 3, '#c8d2de'); } }

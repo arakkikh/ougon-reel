@@ -2,16 +2,16 @@
 // tier=星の数 / line=系統 / next=昇格先 / faction=陣営(1星と道化師は無し) / grade=等級
 // skill の中身を組み合わせて技を作ります(意味は js/battle.js の先頭を参照)
 var DATA = globalThis.DATA || (globalThis.DATA = {});
-// 等級。召喚されたときに決まり、体力と攻撃に mul がかかる。上級から上はスキルツリーで解放する
+// 等級。召喚されたときに決まり、体力と攻撃に mul がかかる。上級は最初から出る。希少から上はスキルツリーで解放する
 DATA.grades = {
   normal: { name: '通常', mul: 1,    color: '#fff6dc' },
-  adv:    { name: '上級', mul: 1.15, color: '#7fd4ff' },
+  adv:    { name: '上級', mul: 1.15, color: '#ffd84a' },
   rare:   { name: '希少', mul: 1.35, color: '#e29bff' },
-  legend: { name: '伝説', mul: 1.7,  color: '#ffd84a' },
+  legend: { name: '伝説', mul: 1.7,  color: '#ff8a4a' },
   myth:   { name: '神話', mul: 2.2,  color: '#ff8ad8' }
 };
-// 昇格に必要なレベル。[2星, 3星]
-DATA.promote = { normal: [5, 12], jester: [8, 18] };
+// 昇格に必要なレベル。[2星, 3星] upper=上級から上
+DATA.promote = { normal: [5, 12], upper: [6, 14], jester: [8, 18] };
 DATA.lines = {
   senshi: { name: '戦士',     color: '#4d7fc4' },
   yumi:   { name: '弓兵',     color: '#4c9a4a' },

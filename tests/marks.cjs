@@ -1,0 +1,44 @@
+// 刻印13種が、段階IとVで説明どおりに動くか。数字は説明(README の表)と同じ値をここに直接書いてある
+const assert = require('assert'); require('../tools/load.cjs'); const R = G.Run, B = G.Battle;
+const near = (a, b, e, m) => assert(Math.abs(a - b) <= e, m + ' 実際' + a + ' 期待' + b);
+// 動かない敵を並べ、1体の仲間に n 回攻撃させる
+function field(id, mark, lv, foes, seed) {
+  const r = R.create(3); r.units = []; const u = R.summon(r, 'senshi'); Object.assign(u, { id, lv: 1, trait: 'tax', grade: undefined, more: [], pos: 5, roll: { hp: 1, atk: 1, rate: 1 }, marks: mark ? [{ id: mark, lv }] : [] });
+  if (!DATA.traits.tax) u.trait = Object.keys(DATA.traits).find(t => !['crit', 'lifesteal', 'volley', 'stun', 'poison', 'execute', 'opener', 'atkPct', 'ratePct'].some(k => DATA.traits[t].fx[k]));
+  const b = B.create(r.units, 1, seed || 5, r); b.queue = []; b.hpK = b.atkK = 1; const a = b.list[0]; a.x = 28; a.y = 80; a.S = {}; a.def = 0; a.charged = false;
+  const E = foes.map(([x, y, size, hp]) => { B.spawn(b, 'goblin', x, y); const e = b.list[b.list.length - 1]; Object.assign(e, { size: size || 9, hp: hp || 1e9, max: hp || 1e9, def: 0, fx: {}, S: {}, atk: 100 }); return e; });
+  const act = (n, f) => { for (let i = 0; i < n; i++) { for (const e of E) if (f !== false) Object.assign(e, { stun: 0, blind: 0, venom: null, tiny: 0 }); B.act(b, a, E[0], E, [a]); if (f) f(i); } };
+  const hits = () => b.events.filter(e => e.k === 'hit');
+  return { b, a, E, act, hits };
+}
+const T = {
+  senshi_normal([k]) { return lv => { const q = field('senshi', 'senshi_normal', lv, [[28, 70]]); q.act(4); const n = q.hits().map(e => e.n); near(n[1] / n[0], 1 + k[lv], 0.05, '蓄勢'); near(n[2] / n[0], 1, 0.01, '蓄勢 使ったあと'); near(n[3] / n[0], 1 + k[lv], 0.05, '蓄勢'); }; },
+  yumi_normal([k]) { return lv => { const q = field('yumi', 'yumi_normal', lv, [[28, 50]]); q.act(6); const h = q.hits(), p = h.filter(e => e.kind === 'proc'); assert.equal(p.length, 2, '斉射 3回ごと'); near(p[0].n / h[0].n, k[lv], 0.05, '斉射'); }; },
+  yari_normal([k, c]) { return lv => { const q = field('yari', 'yari_normal', lv, [[28, 70], [28, 60], [28, 52], [28, 45], [28, 40], [28, 90], [50, 60]]); q.act(1); const h = q.hits(), p = h.slice(1); assert.equal(p.length, c[lv], '貫通の数'); near(p[0].n / h[0].n, k[lv], 0.05, '貫通'); assert(q.E[5].hp === 1e9 && q.E[6].hp === 1e9, '手前と横の敵には当たらない'); }; },
+  mahou_normal([k, c]) { return lv => { const q = field('mahou', 'mahou_normal', lv, [[28, 50], [34, 50], [22, 50], [28, 42], [40, 60], [28, 5]]); q.act(1); const h = q.hits(), p = h.slice(1); assert.equal(p.length, c[lv], '拡散の数'); near(p[0].n / h[0].n, k[lv], 0.05, '拡散'); }; },
+  kihei_normal([k]) { return lv => { const q = field('kihei', 'kihei_normal', lv, [[28, 70, 9, 1], [28, 70]]); q.act(1); B.act(q.b, q.a, q.E[1], [q.E[1]], [q.a]); B.act(q.b, q.a, q.E[1], [q.E[1]], [q.a]); const n = q.hits().map(e => e.n); near(n[1] / n[2], 1 + k[lv], 0.06, '過負荷'); near(n[2], n[0], 1, '過負荷は1回だけ'); }; },
+  kettou_normal([k, c]) { return lv => { const q = field('kettou', 'kettou_normal', lv, [[28, 74]]); Object.assign(q.E[0], { rate: 0, speed: 0 }); q.a.hp = q.a.max = 1e9; for (let i = 0; i < 400; i++) B.step(q.b); assert.equal(q.a.flow, c[lv], '連撃の回数'); let m = 0; while (!m) { const n = q.a.n; B.step(q.b); if (q.a.n > n) m = q.a.cd; } near(1 / (m * q.a.rate), 1 + k[lv] * c[lv], 0.001, '連撃の速さ'); q.b.list = q.b.list.filter(o => o !== q.E[0]); B.spawn(q.b, 'goblin', 4, 6); Object.assign(q.b.list[1], { speed: 0, rate: 0 }); q.a.speed = 0; for (let i = 0; i < 50; i++) B.step(q.b); assert.equal(q.a.flow, 0, '連撃は途切れると戻る'); }; },
+  senshi_adv([p, t]) { return lv => rate('senshi', 'senshi_adv', lv, p[lv], e => e.stun, t[lv], t[lv] * 0.35); },
+  yumi_adv([p, t]) { return lv => { rate('yumi', 'yumi_adv', lv, p[lv], e => e.blind, t[lv], t[lv] * 0.35); const q = field('yumi', null, 1, [[28, 70]]); q.E[0].blind = 1; const hp = q.a.hp; B.act(q.b, q.E[0], q.a, [q.a], q.E); assert.equal(q.a.hp, hp, '盲目の敵は外す'); q.E[0].blind = 0; B.act(q.b, q.E[0], q.a, [q.a], q.E); assert(q.a.hp < hp, '盲目が切れると当たる'); }; },
+  yari_adv([p, d]) { return lv => { for (const [size, k] of [[9, 1], [20, 0]]) { const q = field('yari', 'yari_adv', lv, [[28, 70, size]]); let c = 0; q.E[0].cd = 0; q.act(4000, () => { if (q.E[0].cd > 0) { c++; near(70 - q.E[0].y, d[lv] * k, 1e-6, '押し戻す距離'); } q.E[0].y = 70; q.E[0].cd = 0; }); near(c / 4000, p[lv], 0.025, '吹き飛ばしの確率'); } }; },
+  mahou_adv([p, t, d]) { return lv => { rate('mahou', 'mahou_adv', lv, p[lv], e => e.venom && e.venom.t, t[lv], t[lv]);
+    for (const [size, k] of [[9, 1], [20, DATA.markBig.venom]]) { const q = field('mahou', null, 1, [[28, 40, size, 100000]]), e = q.E[0]; Object.assign(q.a, { rate: 0, speed: 0, fx: { venomP: d[lv], venom: 1, venomT: t[lv] } }); Object.assign(e, { rate: 0, speed: 0 }); B.procs(q.b, q.a, e, 1); for (let i = 0; i < 120; i++) B.step(q.b); const v = q.hits().filter(h => h.kind === 'venom'); assert.equal(v.length, Math.floor(t[lv] / 0.5), '毒の回数'); near(v[0].n, 100000 * d[lv] * k, 1, '毒の強さ'); assert.equal(e.venom, null); } }; },
+  kihei_adv([p]) { return lv => { const q = field('kihei', 'kihei_adv', lv, [[28, 70]]); let c = 0; for (let i = 0; i < 6000; i++) { q.a.hp = q.a.max; q.b.events.length = 0; B.act(q.b, q.E[0], q.a, [q.a], q.E); if (q.a.hp === q.a.max) { c++; assert(q.b.events.some(e => e.k === 'block')); } } near(c / 6000, p[lv], 0.02, '防御の確率'); }; },
+  kettou_adv([p]) { return lv => { const q = field('kettou', 'kettou_adv', lv, [[28, 74]]); Object.assign(q.a, { max: 1e6, hp: 1000, atk: 10000 }); q.act(1); near((q.a.hp - 1000) / q.hits()[0].n, p[lv], 0.002, '吸血'); }; },
+  jester_normal([p, v]) { return lv => { rate('doukeshi', 'jester_normal', lv, p[lv], e => e.tiny > 0 && e.tiny, 3, 3); for (const [size, k] of [[9, 1], [20, 0.5]]) { const q = field('senshi', null, 1, [[28, 70, size]]), dmg = () => { q.b.events.length = 0; q.a.hp = q.a.max = 1e6; B.act(q.b, q.E[0], q.a, [q.a], q.E); return q.hits()[0].n; }; q.E[0].atk = 1000; const n = dmg(); B.procs(q.b, Object.assign(q.a, { fx: { shrink: 1, shrinkV: v[lv] } }), q.E[0], 1); near(dmg() / n, 1 - v[lv] * k, 0.005, '縮小の攻撃力'); } }; }
+};
+// 確率と、そのときの長さを確かめる(ふつうの敵と大きい敵)
+function rate(id, mark, lv, p, get, len, lenBig) { for (const [size, l] of [[9, len], [20, lenBig]]) { const q = field(id, mark, lv, [[28, 70, size]]); let c = 0; q.act(4000, () => { const v = get(q.E[0]); if (v) { c++; near(v, l, 0.001, mark + 'の長さ'); } }); near(c / 4000, p, 0.025, mark + 'の確率'); } }
+const V = (a, b) => ({ 1: a, 5: b }), SPEC = { senshi_normal: [V(0.25, 0.8)], yumi_normal: [V(0.4, 1.3)], yari_normal: [V(0.25, 0.35), V(1, 3)], mahou_normal: [V(0.3, 0.3), V(1, 3)], kihei_normal: [V(1, 3)], kettou_normal: [V(0.04, 0.06), V(4, 6)], senshi_adv: [V(0.18, 0.18), V(0.5, 1.3)], yumi_adv: [V(0.16, 0.16), V(0.4, 1.3)], yari_adv: [V(0.18, 0.18), V(4, 12)], mahou_adv: [V(0.25, 0.25), V(2, 5), V(0.012, 0.02)], kihei_adv: [V(0.15, 0.3)], kettou_adv: [V(0.04, 0.12)], jester_normal: [V(0.1, 0.2), V(0.2, 0.4)] };
+let bad = 0; for (const id in SPEC) for (const lv of [1, 5]) try { T[id](SPEC[id])(lv); console.log('OK', DATA.marks[id].name, DATA.roman[lv]); } catch (e) { bad++; console.log('NG', DATA.marks[id].name, DATA.roman[lv], e.message.split('\n')[0]); }
+// 段階が上がると、必ず何かが強くなる
+for (const id in SPEC) for (let i = 1; i < 5; i++) assert(R.markDiff(id, i, i + 1), id + i);
+// 受け継ぎの決まり
+{ const r = R.create(9); r.units = []; const S = (k, o) => Object.assign(R.summon(r, k), { trait: Object.keys(DATA.traits).find(t => !/^feed/.test(Object.keys(DATA.traits[t].fx)[0])), grade: undefined }, o);
+  const u = S('senshi'); assert.equal(R.markSlots(u), 1); assert.equal(R.markSlots(S('yumi', { grade: 'adv' })), 2); assert.equal(R.markSlots(S('doukeshi')), 3); r.units = [u];
+  for (let i = 1; i <= 6; i++) { R.absorb(r, u.uid, S('mahou', { grade: 'adv' }).uid); assert.deepEqual(u.marks, [{ id: 'mahou_adv', lv: Math.min(5, i) }]); }
+  for (const [g, n] of [[undefined, 1], ['adv', 2]]) { const f = S('yumi', { grade: g, lv: 1 }), lv = u.lv; assert.equal(R.markPlan(u, f).kind, 'full'); R.absorb(r, u.uid, f.uid); assert.equal(u.lv, lv + 1 + n, 'Lvに換えると+' + n); }
+  const f = S('yumi', { lv: 1 }), lv = u.lv; R.absorb(r, u.uid, f.uid, 0); assert.equal(u.lv, lv + 1); assert.deepEqual(u.marks, [{ id: 'yumi_normal', lv: 1 }]); R.promote(r, u.uid, 'heishi'); assert.equal(u.id, 'heishi'); assert.equal(u.marks.length, 1);
+  assert.equal(R.markOf({ id: 'hexer', grade: 'adv' }), R.markOf({ id: 'mahou', grade: 'adv' })); assert.equal(R.promoteLevel({ id: 'yumi', grade: 'adv' }), 6); assert.equal(R.promoteLevel({ id: 'ranger', grade: 'adv' }), 14); assert.equal(R.promoteLevel({ id: 'yumi' }), 5); console.log('OK 受け継ぎと昇格の決まり');
+  let c = 0; const q = R.create(77); for (let i = 0; i < 20000; i++) { const x = R.forge(q, 'yumi'); if (x.grade === 'adv') c++; else assert(!x.grade); } near(c / 20000, 0.15, 0.01, '上級の確率'); console.log('OK 上級の確率', (c / 200).toFixed(1) + '%'); }
+if (bad) process.exit(1);

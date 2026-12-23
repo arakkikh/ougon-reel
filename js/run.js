@@ -212,7 +212,7 @@ G.Run = {
     const u = { uid: run.nextUid++, id, lv: 1, roll: { hp: roll(), atk: roll(), rate: roll() },
       trait: G.Run.pickTrait(r, []), add: {}, pos: null };
     // 等級。珍しいものから順に判定する
-    const luck = r.next(); let up = 0; for (const g of ['myth', 'legend', 'rare', 'adv']) { up += odds ? odds[g] || 0 : G.Run.perk(run, 'g_' + g); if (luck < up - 1e-9) { u.grade = g; break; } }
+    const luck = r.next(); let up = 0; for (const g of ['myth', 'legend', 'rare', 'adv']) { up += odds ? odds[g] || 0 : G.Run.perk(run, 'g_' + g) + (g === 'adv' ? c.advOdds : 0); if (luck < up - 1e-9) { u.grade = g; break; } }
     if (id === 'doukeshi') u.lv += G.Run.perk(run, 'jesterLv'); else if (run.wave > 10) u.lv += G.Run.perk(run, 'recruit');
     if (G.Run.perk(run, 'awake')) u.early = G.Run.perk(run, 'awake');
     run.unitState = r.s; return u;
@@ -246,6 +246,12 @@ G.Run = {
     return { id, kind: m.length < G.Run.markSlots(u) ? 'new' : 'full', lv: 1 };
   },
   markText(m) { const d = DATA.marks[m.id]; return d.text(Object.keys(d.fx).map(k => d.fx[k][m.lv - 1])); },
+  markName(m) { return DATA.marks[m.id].name + ' ' + DATA.roman[m.lv]; },
+  // 段階が上がると変わるところだけを書き出す。from=今の段階
+  markDiff(id, from, to) {
+    const d = DATA.marks[id], ks = Object.keys(d.fx); if (!d.parts) return G.Run.markText({ id, lv: from }) + ' → ' + G.Run.markText({ id, lv: to });
+    return d.parts.map(([n, f], i) => [n, f(d.fx[ks[i]][from - 1]), f(d.fx[ks[i]][to - 1])]).filter(x => x[1] !== x[2]).map(x => x[0] + ' ' + x[1] + '→' + x[2]).join('、');
+  },
   markFx(u) { const fx = {}; for (const m of u.marks || []) for (const k in DATA.marks[m.id].fx) fx[k] = (fx[k] || 0) + DATA.marks[m.id].fx[k][m.lv - 1]; return fx; },
 
   // マスは 0〜3 が前衛、4〜7 が中衛、8〜11 が後衛。中央寄りから埋める
@@ -316,7 +322,7 @@ G.Run = {
   // 鍵のない控えを、Lvの低い順にまとめて吸収する
   absorbAll(run, uid) { let n = 0; for (const f of G.Run.bench(run).filter(x => x.uid !== uid && !x.lock).sort((a, b) => a.lv - b.lv)) if (G.Run.absorb(run, uid, f.uid)) n++; return n;
   },
-  promoteLevel(u) { const d = DATA.units[u.id]; return d.next.length ? DATA.promote[DATA.lines[d.line].levels || 'normal'][d.tier - 1] : null; },
+  promoteLevel(u) { const d = DATA.units[u.id]; return d.next.length ? DATA.promote[DATA.lines[d.line].levels || (u.grade && u.grade !== 'normal' ? 'upper' : 'normal')][d.tier - 1] : null; },
   canPromote(u) { const n = G.Run.promoteLevel(u); return n !== null && u.lv >= n; },
   // 選べる昇格先。陣営が未解放のものは出さない
   nexts(run, u) { return DATA.units[u.id].next.filter(id => { const f = DATA.units[id].faction; return !f || !DATA.factions[f].lock || G.Run.perk(run, 'fac_' + f); }); },

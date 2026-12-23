@@ -124,3 +124,17 @@ button:active { transform:translateY(2px); } button.dim { opacity:.45; }
 #card.full .title { margin-bottom:4px; } #card.full .title button { padding:4px 12px; } #card .n3 .pick .head small { white-space:nowrap; letter-spacing:-.4px; } .n3 .pick .ico { width:32px; height:32px; } #card .n3 .pick .big { min-height:34px; font-size:14px; padding:2px 4px 4px; margin-top:4px; } .n3 .pick .rows.cmp { grid-template-columns:1.12fr 1fr; column-gap:6px; }
 .inbattle #fore .more { order:-1; margin-left:0; color:var(--ink); } #card.wide .title button { padding:4px 12px; } #card .picks .pick .big { min-height:36px; margin-top:4px; }
 #card .many { gap:3px; } #card .many button { padding:2px 1px; font-size:12px; letter-spacing:-.4px; min-width:0; }
+
+/* ★2と★3は少し大きく見せる。並びは崩さない */
+.ico.t2 { transform:scale(1.25); transform-origin:50% 100%; } .head .ico.t2 { transform-origin:50% 60%; margin:4px 8px 2px 4px; }
+.grid .ico.t2,.book .ico.t2 { margin-top:9px; } #shine .who .ico.t2 { transform-origin:50% 70%; }
+#shine .name.job { font-size:46px; bottom:6%; text-shadow:3px 3px 0 #1d1320; } #shine .name.job .st { font-size:28px; }
+/* 刻印 */
+.v5 { color:#ffd84a; font-style:normal; } i.mn,#tip i { font-style:normal; } .mkinfo.lvup { border-color:#ffd84a; } .mkinfo.lvup b i { font-style:normal; font-size:1.15em; } .mkc b { font-weight:400; color:#ffd84a; }
+#tip { position:absolute; left:8px; right:8px; top:8px; z-index:4; background:#2a1828f2; border:2px solid #f2b632; padding:6px 10px; font-size:13px; line-height:1.5; pointer-events:none; } #tip.low { top:auto; bottom:60px; } #tip b { font-weight:400; color:#ffd84a; } #tip div { display:flex; align-items:center; gap:6px; } #tip div span { flex:1; } #tip div i { white-space:nowrap; } #tip small { color:#d9c3ae; }
+.info .foes .ico { display:inline-block; margin:6px 5px 0; }
+.grid .mkc { flex-direction:column; align-items:center; line-height:1; gap:2px; }
+.info .rows.lvs div { justify-content:flex-start; gap:8px; } .info .rows.lvs span { flex:none; width:22px; text-align:center; } .info .rows.lvs b { text-align:left; }
+/* 持っているコア */
+#cores { position:absolute; top:4px; z-index:2; display:grid; grid-template-columns:repeat(3,18px); gap:1px; padding:2px; background:#1d1320d0; border:2px solid var(--line); } #cores[hidden] { display:none; } #cores .ico { width:18px; height:18px; } #cores small { font-size:12px; line-height:18px; color:#ffd84a; }
+#card .clist { display:grid; grid-template-columns:1fr 1fr; gap:2px 16px; text-align:left; } .clist .foe .ico { flex:none; } .clist .foe > div { flex:1; min-width:0; }

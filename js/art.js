@@ -28,6 +28,7 @@ G.Art = {
     c.drawImage(G.Art.images[key] || G.Art.sprite(key, f, side === 'e'), Math.round((x - w / 2) * k) / k, Math.round((y - w) * k) / k, w, w);
     return y - w;
   },
-  html(key, size) { return '<img class="ico" alt="" width="' + size + '" height="' + size + '" src="' + (DATA.art[key] || G.Art.sprite(key).toDataURL()) + '">'; },
+  // ★2と★3の仲間は、場所の広さは同じまま、絵だけ1.25倍に見せる(css の t2)
+  html(key, size) { const n = DATA.units[key] ? G.Figures.size(key) : 32; return '<img class="ico' + (n === 40 ? ' t2' : '') + '" alt="" width="' + size + '" height="' + size + '" src="' + (DATA.art[key] || G.Art.sprite(key).toDataURL()) + '">'; },
   color(key) { return DATA.units[key] ? DATA.lines[DATA.units[key].line].color : '#e0b03a'; }
 };

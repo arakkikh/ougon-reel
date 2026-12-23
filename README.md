@@ -1,8 +1,9 @@
 # 黄金リールの王国
 スロットで兵士を召喚し、自動戦闘で城門を守るゲーム。6ステージ×イージー(10)/ノーマル(20)/ハード(30ウェーブ)とエンドレス。クリスタルで138項目のスキルツリーを解放する。
 
-- 数値の調整:`data/` の中の数字を変える(敵の伸びは `config.js`、ステージと難易度は `waves.js`、スキルツリーは `tree.js`、攻撃範囲は `units.js` と `enemies.js`、覚醒は `growth.js`、刻印・宝具・願い石・扉・実績は `mystic.js`)
-- 絵の差し替え:`images/` に画像を入れ、`data/art.js` に場所を書く(絵の本体は `js/figures*.js`)
-- 確認:`node tests/rules.cjs` と `node tests/rules2.cjs`(ルール)、`node tools/sim.cjs 1000 0 normal 15`(自動プレイ。回数・ステージ番号0〜5・難易度・解放した項目の数)、`node tools/sim.cjs 40 campaign`(最初から順に進める遊び方)、`python tests/ui.py 844 390 保存先`(画面)
+- 数値の調整:`data/` の中の数字を変える(敵の伸びは `config.js`、ステージと難易度は `waves.js`、スキルツリーは `tree.js`、攻撃範囲は `units.js` と `enemies.js`、覚醒は `growth.js`、刻印・宝具・願い石・扉・実績は `mystic.js`、上級の出る割合は `config.js` の `advOdds`、昇格するLvは `units.js` の `DATA.promote`)
+- 刻印:通常・上級・道化師の13種は `mystic.js` の `DATA.marks`。強敵とボスへの効きは `DATA.markBig`(毒は 0.15)、ステージ別の難しさの微調整は `waves.js` の `tune`
+- 絵の差し替え:`images/` に画像を入れ、`data/art.js` に場所を書く(敵などの絵の本体は `js/figures*.js`、仲間47職は `js/heroes*.js`。`node tools/sheet.cjs 出力.png 3 senshi,heishi,kishi` で並べて見比べられる)
+- 確認:`node tests/rules.cjs` と `node tests/rules2.cjs`(ルール)、`node tests/marks.cjs`(刻印13種がIとVで説明どおりか)、`node tests/move.cjs`(仲間の動き方)、`node tools/bosses.cjs - 100`(ボスへの刻印の効き)、`node tools/sim.cjs 1000 0 normal 15`(自動プレイ。回数・ステージ番号0〜5・難易度・解放した項目の数)、`node tools/sim.cjs 40 campaign`(最初から順に進める遊び方)、`python tests/ui.py 844 390 保存先`(画面)
 - ファイルを直して公開するときは、`index.html` の `?v=` の番号を1つ上げる(オフライン用の保存も入れ替わる)
 - 横画面用。縦に持つと画面ごと90度回る。文字は DotGothic16(`fonts/OFL.txt`)。新しい漢字を使うときは書体に字があるか確かめる

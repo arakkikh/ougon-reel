@@ -29,48 +29,6 @@ var G = globalThis.G || (globalThis.G = {});
   const goblin = (b, col) => { col = col || GOB; put(col, T(3, 6 + b, 12, 9 + b, 12, 14 + b)); put(col, T(29, 6 + b, 20, 9 + b, 20, 14 + b)); put(col, E(16, 11.5 + b, 6.5, 5.6)); for (const x of [15, 19]) { put('#ffe45c', R(x, 9 + b, 3, 3), true); dot(x + 1, 10 + b, INK, 2); } put(INK, R(15, 14 + b, 6, 1), true); dot(16, 14 + b, WHITE); dot(20, 14 + b, WHITE); };
 
   const FIG = {
-    senshi: [32, f => {
-      const b = f === 1 ? 1 : 0;
-      if (f !== 2) { put(STEEL, L(5, 7 + b, 8, 18 + b, 2)); put(GOLD, L(6, 19 + b, 11, 17 + b)); }
-      legs(f); torso('#3c6fc0', b); head(b);
-      put(STEEL, (i, j) => E(15.5, 9.5 + b, 7, 6)(i, j) && (j <= 9 + b || i <= 12)); dot(18, 10 + b, STEEL, 3); put(RED, T(11, 4 + b, 14, 1 + b, 21, 2 + b, 18, 5 + b));
-      put(RED, T(18, 16 + b, 27, 16 + b, 27, 23 + b, 22.5, 28 + b, 18, 23 + b)); put(GOLD, R(22, 17 + b, 1, 9), true); put(GOLD, R(19, 20 + b, 7, 1), true);
-      if (f === 2) { put(GOLD, L(19, 13, 19, 17)); put(STEEL, L(20, 14, 30, 11, 2)); }
-    }],
-    yumi: [32, f => {
-      const b = f === 1 ? 1 : 0;
-      put('#7a4a2a', T(6, 13 + b, 10, 12 + b, 12, 23 + b, 8, 24 + b)); dot(7, 11 + b, WHITE, 2); dot(9, 10 + b, WHITE, 2);
-      legs(f); torso('#58a848', b); head(b); put(SKIN, T(10, 9 + b, 5, 7 + b, 11, 14 + b));
-      put('#2f7d42', (i, j) => E(14.5, 9 + b, 7, 7)(i, j) && (j <= 7 + b || i <= 11 && j <= 9 + b)); put('#2f7d42', T(9, 5 + b, 4, 3 + b, 12, 2 + b)); put('#f0d266', R(16, 8 + b, 5, 1), true);
-      bow(24, 18 + b, f);
-    }],
-    yari: [32, f => {
-      const b = f === 1 ? 1 : 0;
-      legs(f); torso('#dd8f34', b); head(b); put(STEEL, E(15.5, 6 + b, 5.5, 4)); put(STEEL, R(8, 8 + b, 16, 2));
-      if (f === 2) { put(WOOD, L(5, 20, 25, 20)); put(STEEL, T(25, 17, 32, 20.5, 25, 24)); put(RED, R(22, 19, 2, 4)); }
-      else { put(WOOD, L(24, 8 + b, 24, 29)); put(STEEL, T(24.5, 0 + b, 28, 6 + b, 24.5, 9 + b, 21, 6 + b)); put(RED, T(25, 10 + b, 30, 12 + b, 25, 14 + b)); }
-      put(SKIN, R(23, 19 + b, 3, 3));
-    }],
-    mahou: [32, f => {
-      const b = f === 1 ? 1 : 0;
-      put('#7d50c8', T(10, 16 + b, 21, 16 + b, 24, 30, 7, 30)); put(GOLD, R(8, 28, 15, 1), true); head(b);
-      put(WHITE, T(12, 14 + b, 22, 14 + b, 20, 22 + b, 17, 25 + b, 13, 20 + b)); dot(18, 16 + b, '#b9a68e');
-      put('#7d50c8', T(9, 8 + b, 22, 8 + b, 17, 3 + b, 12, 0 + b, 9, 1 + b, 12, 3 + b)); put('#7d50c8', R(6, 8 + b, 19, 2)); put(GOLD, R(10, 7 + b, 12, 1), true);
-      const x = f === 2 ? 27 : 25; put(WOOD, L(x, 10 + b, 25, 29)); put(f === 2 ? '#d8fbff' : '#4fd0ee', E(x, 7 + b, f === 2 ? 4 : 2.6, f === 2 ? 4 : 2.6)); put('#7d50c8', R(23, 18 + b, 3, 3));
-    }],
-    kihei: [32, f => {
-      const a = f === 1 ? 1 : 0, H = '#a8683a', M = '#4b2b1e';
-      put(M, T(5, 18, 1, 20, 1, 28, 5, 24)); for (const [x, o] of [[6, a], [10, -a], [18, a], [22, -a]]) put(H, R(x + o, 24, 3, 6));
-      put(H, E(14, 21, 10, 4.6)); put(H, T(19, 20, 22, 9, 27, 10, 26, 22)); put(H, T(22, 9, 28, 9, 31, 13, 30, 16, 24, 14)); put(H, R(23, 6, 2, 3)); put(M, T(18, 18, 21, 8, 23, 8, 21, 19)); dot(26, 11, INK);
-      put(RED, R(8, 17, 9, 5)); put(DSTEEL, R(9, 10, 7, 8)); put(SKIN, E(12.5, 7, 4, 3.8)); put(STEEL, (i, j) => E(12.5, 6, 4.6, 4.2)(i, j) && j <= 6); put(INK, R(13, 7, 4, 1), true); put(RED, T(11, 2, 5, 0, 4, 5, 10, 4));
-      put('#ead8b0', f === 2 ? L(6, 15, 31, 15) : L(4, 17, 30, 8)); put(STEEL, R(14, 13, 3, 3));
-    }],
-    kettou: [32, f => {
-      const b = f === 1 ? 1 : 0;
-      put('#8d2140', T(11, 16 + b, 18, 16 + b, 16, 29, 4, 29 - b)); legs(f, '#3b2a45'); torso(WHITE, b, GOLD); put('#e8b84a', R(9, 9 + b, 4, 10)); head(b); put('#e8b84a', R(9, 9 + b, 3, 9)); put('#a06a28', R(17, 14 + b, 5, 1), true);
-      put(RED, E(14.5, 5.5 + b, 6, 3.4)); put(RED, R(7, 7 + b, 17, 2)); put(WHITE, T(12, 5 + b, 5, 0 + b, 3, 3 + b, 9, 7 + b));
-      if (f === 2) { put('#e6eef6', L(23, 18, 31, 18)); put(GOLD, R(22, 16, 1, 5)); } else { put('#e6eef6', L(23, 19 + b, 28, 7 + b)); put(GOLD, L(20, 19 + b, 25, 21 + b)); }
-    }],
     wild: [32, () => {
       put(RED, T(13, 12, 9, 5, 2, 5, 1, 12, 8, 17)); put('#3fa05c', T(18, 12, 22, 5, 29, 5, 30, 12, 23, 17)); put(GOLD, T(9, 12, 15.5, 1, 22, 12));
       for (const [x, y] of [[2, 13], [29, 13], [15.5, 2]]) put('#ffe27a', E(x, y, 2, 2)); put(WHITE, E(15.5, 18, 8, 8));
@@ -124,6 +82,8 @@ var G = globalThis.G || (globalThis.G = {});
       N = FIG[key][0]; g = new Array(N * N).fill(null); FIG[key][1](f || 0);
       const out = g.slice();
       for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (!g[j * N + i] && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => i + a >= 0 && j + b >= 0 && i + a < N && j + b < N && g[(j + b) * N + i + a])) out[j * N + i] = INK;
+      // ★3は、黒い縁の外側にもう1マス光の縁をつける
+      const rim = FIG[key][2]; if (rim) { const o = out.slice(); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (!o[j * N + i] && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => i + a >= 0 && j + b >= 0 && i + a < N && j + b < N && o[(j + b) * N + i + a])) out[j * N + i] = rim; }
       const t = document.createElement('canvas'); t.width = t.height = N; const c = t.getContext('2d');
       out.forEach((h, k) => { if (h) { c.fillStyle = h; c.fillRect(k % N, Math.floor(k / N), 1, 1); } });
       return t;

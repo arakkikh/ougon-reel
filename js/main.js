@@ -14,6 +14,7 @@
     root.style.width = w + 'px'; root.style.height = h + 'px'; root.classList.toggle('rot', G.rot); root.classList.toggle('inbattle', !!F.battle); root.style.transform = G.rot ? 'translateX(' + W + 'px) rotate(90deg)' : 'none';
     const bar = getComputedStyle($('top')); // カメラ部分をよける。準備中は左にスロットがあるので戦場側の余白はいらない
     F.padL = F.battle ? parseFloat(bar.paddingLeft) - 10 : 0; F.padR = parseFloat(bar.paddingRight) - 2; F.padB = parseFloat(getComputedStyle($('prep')).paddingBottom) || 0;
+    $('cores').style.left = F.padL + 4 + 'px';
     S.resize(Math.floor(Math.min(270, (h - 38 - 24 - 57 - F.padB) * S.W / S.H, w * 0.4))); F.resize();
   }
   let started = false, acc = 0, prev = 0, ending = 0, warned = false;
@@ -38,7 +39,7 @@
   const rankText = u => '素質' + G.Run.rank(u);
 
   // 新しく来た仲間を知らせる
-  const tell = u => { F.hidden.delete(u.uid); F.welcome(u); note(G.Art.html(u.id, 28) + '<b>' + DATA.units[u.id].name + '</b><span class="st">' + rankText(u) + '</span><span class="tr">' + (u.grade ? DATA.grades[u.grade].name + '・' : '') + DATA.traits[u.trait].name + (u.pos === null ? '・控えへ' : '') + '</span>'); };
+  const tell = u => { F.hidden.delete(u.uid); F.welcome(u); note(G.Art.html(u.id, 28) + '<b>' + DATA.units[u.id].name + '</b><span class="st">' + rankText(u) + '</span><span class="tr">' + (u.grade ? '<i style="color:' + DATA.grades[u.grade].color + '">' + DATA.grades[u.grade].name + '</i>・' : '') + DATA.traits[u.trait].name + (u.pos === null ? '・控えへ' : '') + '</span>'); };
   G.UI = { arrived: list => { refresh(); list.forEach(tell); }, modal, close, note, say, refresh: () => refresh(), fresh: o => fresh(o) };
   // お試しモードは、本番の記録を消さないように保存しない
   G.quick = () => set.quick;
@@ -52,6 +53,8 @@
     $('lives').innerHTML = Array.from({ length: G.Run.maxLives(r) }, (_, i) => '<span class="' + (i < r.lives ? '' : 'off') + '">' + G.Art.html('life', 16) + '</span>').join('');
     $('gold').innerHTML = r.gold + '<small>G</small><span class="gem drop">' + G.Art.html('drop', 16) + r.drops + '</span>';
     const done = r.wish.filter(q => q.state === 'done').length; $('wish').hidden = !!F.battle || !r.wish.length; $('wish').className = done ? 'hot' : ''; $('wish').textContent = done ? '願い石 ' + done : '願い石';
+    // 持っているコアは、誰も通らない城壁の上に並べる(戦闘中も同じ場所)
+    const cn = r.cores.length > 9 ? 8 : 9; $('cores').hidden = !r.cores.length; $('cores').innerHTML = r.cores.slice(0, cn).map(id => G.Art.html('core_' + id, 18)).join('') + (r.cores.length > cn ? '<small>+' + (r.cores.length - cn) + '</small>' : '');
     const sum = {}; for (const g of w.groups) sum[g[0]] = (sum[g[0]] || 0) + g[1];
     $('fore').className = w.type;
     $('fore').innerHTML = '<span class="kind">' + (w.type === 'normal' ? '次の敵' : KIND[w.type]) + '</span>' +
@@ -105,6 +108,11 @@
   };
   // ---- 仲間 ----
   F.onDrop = (u, pos) => { const m = G.Run.move(G.run, u.uid, pos); if (m) say(m); else G.Audio.play('tap'); refresh(); };
+  // 刻印の段階が上がる相手に重ねたら、吸収の確認を出す(場所を替えるだけも選べる)
+  F.onStack = (t, u) => { G.Audio.play('tap'); G.Menus.confirmAbsorb(t, u, undefined, () => F.onDrop(u, t.pos)); };
+  // 長押しの間と、離して少しの間、刻印の説明を出す
+  F.onHold = u => { const el = $('tip'), m = u.marks || [], left = G.Run.markSlots(u) - m.length; clearTimeout(F.tipOff); el.innerHTML = '<b>' + (u.grade ? '<span style="color:' + DATA.grades[u.grade].color + '">' + DATA.grades[u.grade].name + '</span> ' : '') + DATA.units[u.id].name + ' の刻印</b>' + m.map(q => '<div>' + G.Art.html('mk_' + q.id, 16) + '<i class="' + (q.lv === 5 ? 'v5' : '') + '">' + G.Run.markName(q) + '</i><span>' + G.Run.markText(q) + '</span></div>').join('') + (left > 0 ? '<small>空き ' + left + '(仲間を吸収すると受け継ぐ)</small>' : ''); el.className = !F.battle && u.pos !== null && u.pos % 4 < 2 ? 'low' : ''; el.hidden = false; G.Audio.play('tap'); F.tipOff = setTimeout(() => { el.hidden = true; }, 6000); };
+  F.onRelease = () => { clearTimeout(F.tipOff); F.tipOff = setTimeout(() => { $('tip').hidden = true; }, 2500); };
   F.onTap = u => { G.Audio.play('tap'); G.Menus.sheet(u); };
 
   // ---- 演出 ----
@@ -207,9 +215,12 @@
   }
   function menu() {
     const wasFight = !!F.battle; let sure = false;
-    modal('<h2>設定</h2><button class="big" data-a="s">効果音:' + (set.sound ? 'オン' : 'オフ') + '</button><button class="big" data-a="q">演出:' + (set.quick ? '短い' : 'ふつう') + '</button><button class="big" data-a="t">タイトルへ戻る</button>' + (wasFight ? '' : '<button class="big warn" data-a="g">この出撃をあきらめる</button>') + '<p>ウェーブの始まりで自動保存しています。' + (wasFight ? '今の戦闘は準備からやり直しになります。' : '途中で閉じると、このウェーブの始めに戻ります。') + '</p><p>演出を「短い」にすると、スロットと昇格の演出が早く終わります。回転中に画面を押しても飛ばせます。</p><button class="big main" data-a="x">閉じる</button>', {
-      s: b => { set.sound = G.Audio.on = !set.sound; saveSet(); G.Audio.unlock(); b.textContent = '効果音:' + (set.sound ? 'オン' : 'オフ'); }, q: b => { set.quick = S.quick = !set.quick; saveSet(); b.textContent = '演出:' + (set.quick ? '短い' : 'ふつう'); }, g: b => { if (!sure) { sure = true; b.textContent = 'もう一度押すと終了'; return; } giveUp(); }, t: title, x: close });
+    modal('<h2>設定</h2><button class="big" data-a="s">効果音:' + (set.sound ? 'オン' : 'オフ') + '</button><button class="big" data-a="q">演出:' + (set.quick ? '短い' : 'ふつう') + '</button><button class="big" data-a="z">図鑑</button><button class="big" data-a="t">タイトルへ戻る</button>' + (wasFight ? '' : '<button class="big warn" data-a="g">この出撃をあきらめる</button>') + '<p>ウェーブの始まりで自動保存しています。' + (wasFight ? '今の戦闘は準備からやり直しになります。' : '途中で閉じると、このウェーブの始めに戻ります。') + '</p><p>演出を「短い」にすると、スロットと昇格の演出が早く終わります。回転中に画面を押しても飛ばせます。</p><button class="big main" data-a="x">閉じる</button>', {
+      s: b => { set.sound = G.Audio.on = !set.sound; saveSet(); G.Audio.unlock(); b.textContent = '効果音:' + (set.sound ? 'オン' : 'オフ'); }, q: b => { set.quick = S.quick = !set.quick; saveSet(); b.textContent = '演出:' + (set.quick ? '短い' : 'ふつう'); }, g: b => { if (!sure) { sure = true; b.textContent = 'もう一度押すと終了'; return; } giveUp(); }, z: () => G.Pages.codex(close), t: title, x: close });
   }
+  // 持っているコアの一覧。開いている間、戦闘は止まる
+  const calm = () => (F.battle || S.mode === 'idle') && $('modal').hidden;
+  function cores() { modal('<div class="title"><h2>持っているコア</h2><button data-a="x">閉じる</button></div><div class="body clist">' + G.run.cores.map(id => '<div class="foe">' + G.Art.html('core_' + id, 32) + '<div>' + DATA.cores[id].name + '<small>' + DATA.cores[id].text + '</small></div></div>').join('') + '</div>', { x: close }, 'wide'); }
   function foes() {
     const w = G.Run.wave(G.run), ids = [...new Set(w.groups.map(g => g[0]))];
     modal('<h2>ウェーブ' + G.run.wave + 'の敵</h2>' + (w.type !== 'normal' ? '<p>' + KIND[w.type] + '戦です。全滅するとその場で終了します。</p>' : '') + (G.run.host ? '<p style="color:' + DATA.hosts[G.run.host].color + '">' + DATA.hosts[G.run.host].name + ': ' + DATA.hosts[G.run.host].text + '</p>' : '') + ids.map(id => '<div class="foe">' + G.Art.html(id, 48) + '<div>' + DATA.enemies[id].name + ' ×' + w.groups.filter(g => g[0] === id).reduce((a, g) => a + g[1], 0) + '<small>' + '範囲' + DATA.enemies[id].range + ' ' + DATA.enemies[id].text + '</small></div></div>').join('') + '<button class="big main" data-a="x">閉じる</button>', { x: close });
@@ -224,10 +235,12 @@
 
   $('spin').addEventListener('click', spin); $('go').addEventListener('click', go); $('shop').addEventListener('click', () => { G.Audio.unlock(); if (S.mode === 'idle') G.Menus.shop(); });
   $('wish').addEventListener('click', () => { G.Audio.unlock(); if (S.mode === 'idle') G.Menus.wishes(); });
+  $('cores').addEventListener('click', () => { if (calm()) cores(); });
   $('menu').addEventListener('click', () => { if (S.mode === 'idle' && $('modal').hidden) menu(); }); $('fore').addEventListener('click', foes);
   document.querySelectorAll('#speeds button').forEach(b => b.addEventListener('click', () => { set.speed = +b.dataset.s; saveSet(); speeds(); }));
   $('skip').addEventListener('click', () => { if (F.battle && !F.battle.result) { G.Battle.runToEnd(F.battle); F.fx = []; ending = 0.25; acc = 0; } });
-  document.addEventListener('pointerdown', G.Audio.unlock); document.addEventListener('gesturestart', e => e.preventDefault());
+  document.addEventListener('pointerdown', G.Audio.unlock); document.addEventListener('pointerdown', () => { clearTimeout(F.tipOff); $('tip').hidden = true; }, true); // 次の操作をしたら、刻印の説明はすぐ消す
+  document.addEventListener('gesturestart', e => e.preventDefault());
   document.addEventListener('touchmove', e => { if (!e.target.closest('#card')) e.preventDefault(); }, { passive: false });
 
   G.Art.load(); S.init($('slot')); F.init($('field')); layout(); addEventListener('resize', layout); addEventListener('orientationchange', () => setTimeout(layout, 300));

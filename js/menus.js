@@ -14,11 +14,17 @@ var G = globalThis.G || (globalThis.G = {});
   const awake = u => { const got = R.awakened(u), all = DATA.awaken[U(u).line], nx = all[got.length]; return (got.length ? '<i class="up">' + got.map(a => a.name).join('・') + '</i>' : '') + (nx ? (got.length ? ' / ' : '') + 'Lv' + (DATA.awakenLevels[got.length] - R.early(u)) + 'で「' + nx.name + '」' : ''); };
   // 等級(上級・希少・伝説)。通常は何も出さない
   const grade = u => u.grade ? '<span style="color:' + DATA.grades[u.grade].color + '">' + DATA.grades[u.grade].name + '</span> ' : '';
-  const markIcon = (id, n) => A.html('mk_' + id, n || 16), markName = m => DATA.marks[m.id].name + ' ' + m.lv;
+  const markIcon = (id, n) => A.html('mk_' + id, n || 16), markName = m => '<i class="mn' + (m.lv === 5 ? ' v5' : '') + '">' + R.markName(m) + '</i>', RO = DATA.roman;
+  // 吸収のあと: 段階が上がった刻印を大きく知らせ、見えるだけの間をあけてから次へ進む
+  const copy = u => (u.marks || []).map(m => Object.assign({}, m));
+  const cheer = (u, was, next) => {
+    const up = (u.marks || []).filter(m => { const o = was.find(x => x.id === m.id); return o && o.lv < m.lv; }); for (const m of up) G.FieldView.pop(u, R.markName(m) + '!', m.lv === 5);
+    if (!up.length) { next(); return; } G.UI.close(); G.Audio.play('promote'); setTimeout(() => { if (document.getElementById('modal').hidden && !G.FieldView.battle && G.SlotView.mode === 'idle' && G.run.units.includes(u)) next(); }, G.quick() ? 500 : 1200);
+  };
   const mrow = m => '<div><span class="mk">' + markIcon(m.id) + markName(m) + '</span><b>' + R.markText(m) + '</b></div>';
   const trow = id => '<div><span>' + DATA.traits[id].name + '</span><b>' + DATA.traits[id].text + '</b></div>';
   const drop = n => '<span class="gem drop">' + A.html('drop', 16) + n + '</span>';
-  const unitButton = (u, tag, i, mark) => '<button data-a="' + i + '">' + (mark || '') + rank(u) + A.html(u.id, 32) + '<span' + (u.grade ? ' style="color:' + DATA.grades[u.grade].color + '"' : '') + '>' + U(u).name + '</span><small>Lv' + u.lv + ' ' + stars(U(u)) + '</small><small class="tag">' + tag + '</small></button>';
+  const unitButton = (u, tag, i, mark) => '<button data-a="' + i + '"' + (u.grade ? ' style="border-color:' + DATA.grades[u.grade].color + '"' : '') + '>' + (mark || '') + rank(u) + A.html(u.id, 32) + '<span' + (u.grade ? ' style="color:' + DATA.grades[u.grade].color + '"' : '') + '>' + U(u).name + '</span><small>Lv' + u.lv + ' ' + stars(U(u)) + '</small><small class="tag">' + tag + '</small></button>';
 
   const M = G.Menus = {
     sheet(u) {
@@ -37,24 +43,25 @@ var G = globalThis.G || (globalThis.G = {});
     // 吸収: 相手を選ぶ → 強化後の数値を見て決める
     absorb(u) {
       const list = G.run.units.filter(x => x !== u && !x.lock).sort((a, b) => (a.pos !== null) - (b.pos !== null) || a.lv - b.lv);
-      const gain = f => R.absorbGain(G.run, u, f), bench = list.filter(f => f.pos === null), mark = f => { const p = R.markPlan(u, f); return '<span class="mkc' + (p.kind === 'full' || p.kind === 'max' ? ' no' : '') + '">' + markIcon(p.id) + (p.kind === 'up' ? '↑' : '') + '</span>'; }; let sure = false;
+      const gain = f => R.absorbGain(G.run, u, f), bench = list.filter(f => f.pos === null), mark = f => { const p = R.markPlan(u, f); return '<span class="mkc' + (p.kind === 'full' || p.kind === 'max' ? ' no' : '') + '">' + markIcon(p.id) + (p.kind === 'up' ? '<b>' + RO[p.lv] + '↑</b>' : '') + '</span>'; }; let sure = false;
       G.UI.modal('<div class="title"><h2>' + U(u).name + ' Lv' + u.lv + ' に吸収させる</h2>' + (bench.length > 1 ? '<button data-a="all">控えをまとめて吸収</button>' : '') + '<button data-a="x">戻る</button></div><p>' + (list.length ? '選んだ仲間は消え、Lvが上がり、丸い印の刻印を受け継ぎます。同じ系統はLvが2倍。' : '他の仲間がいません。スロットで呼びましょう。') + '</p><div class="grid">' +
         list.map((f, i) => unitButton(f, 'Lv+' + gain(f) + (f.pos !== null ? ' 出撃中' : ''), i, mark(f))).join('') + '</div>',
         Object.assign({ x: () => M.sheet(u), all: b => {
           if (!sure) { sure = true; b.textContent = bench.length + '体を吸収(もう一度押す)'; return; }
-          const lv = u.lv, n = R.absorbAll(G.run, u.uid); G.Audio.play('line', 2); G.FieldView.welcome(u); G.UI.refresh(); if (M.grown(u, lv)) return; if (R.canPromote(u)) M.promote(u); else { G.UI.close(); G.UI.say(n + '体を吸収してLv' + u.lv + 'になった'); }
+          const lv = u.lv, was = copy(u), n = R.absorbAll(G.run, u.uid); G.Audio.play('line', 2); G.FieldView.welcome(u); G.UI.refresh(); cheer(u, was, () => { if (M.grown(u, lv)) return; if (R.canPromote(u)) M.promote(u); else { G.UI.close(); G.UI.say(n + '体を吸収してLv' + u.lv + 'になった'); } });
         } }, Object.fromEntries(list.map((f, i) => [i, () => M.confirmAbsorb(u, f)]))), 'wide list');
     },
     // swap=刻印がいっぱいのとき、入れ替える刻印の番号
-    confirmAbsorb(u, f, swap) {
+    // place=重ねて選んだときの「場所だけ替える」
+    confirmAbsorb(u, f, swap, place) {
       const plan = R.markPlan(u, f), dm = { id: plan.id, lv: plan.lv }, keep = R.absorbGain(G.run, u, f), n = Math.max(0, R.absorbGain(G.run, u, f, swap)), marks = u.marks || [], gets = swap !== undefined || plan.kind === 'new' || plan.kind === 'up',
-        info = '<div class="mkinfo"><span class="mk">' + markIcon(plan.id) + '<b>' + markName(dm) + '</b></span><span>' + R.markText(dm) + '</span><small>' + (plan.kind === 'new' ? '新しく受け継ぎます' : plan.kind === 'up' ? '段階が' + (plan.lv - 1) + 'から' + plan.lv + 'へ上がります' : plan.kind === 'max' ? 'もう最大なので、Lvに換わります' : swap === undefined ? '枠がいっぱいなので、Lvに換わります' : marks[swap] && DATA.marks[marks[swap].id].name + 'と入れ替えます') + '</small></div>' +
-          (plan.kind === 'full' ? '<div class="swaps"><button data-a="s_" class="' + (swap === undefined ? 'on' : '') + '">Lvに換える +' + keep + '</button>' + marks.map((m, i) => '<button data-a="s_' + i + '" class="' + (swap === i ? 'on' : '') + '">' + markIcon(m.id) + markName(m) + 'と交換</button>').join('') + '</div>' : ''), next = Object.assign({}, u, { lv: u.lv + n }), will = !R.canPromote(u) && R.canPromote(next), wake = R.awakened(next).slice(R.awakened(u).length);
+        info = '<div class="mkinfo' + (plan.kind === 'up' ? ' lvup' : '') + '"><span class="mk">' + markIcon(plan.id) + '<b>' + (plan.kind === 'up' ? DATA.marks[plan.id].name + ' ' + RO[plan.lv - 1] + '→<i class="' + (plan.lv === 5 ? 'v5' : 'up') + '">' + RO[plan.lv] + '</i>' : markName(dm)) + '</b></span><span>' + (plan.kind === 'up' ? R.markDiff(plan.id, plan.lv - 1, plan.lv) : R.markText(dm)) + '</span><small>' + (plan.kind === 'new' ? '新しく受け継ぎます' : plan.kind === 'up' ? '同じ刻印なので、枠を増やさずに段階が上がります' : plan.kind === 'max' ? 'もう最大のVなので、Lv+' + DATA.markBonus[f.grade || 'normal'] + 'に変わります' : swap === undefined ? '枠がいっぱいです。Lvに変えるか、今の刻印と入れ替えるかを選べます' : marks[swap] && DATA.marks[marks[swap].id].name + 'と入れ替えます') + '</small></div>' +
+          (plan.kind === 'full' ? '<div class="swaps"><button data-a="s_" class="' + (swap === undefined ? 'on' : '') + '">吸収Lvに変換(+' + DATA.markBonus[f.grade || 'normal'] + ')</button>' + marks.map((m, i) => '<button data-a="s_' + i + '" class="' + (swap === i ? 'on' : '') + '">' + markIcon(m.id) + markName(m) + 'と入れ替え</button>').join('') + '</div>' : ''), next = Object.assign({}, u, { lv: u.lv + n }), will = !R.canPromote(u) && R.canPromote(next), wake = R.awakened(next).slice(R.awakened(u).length);
       if (n <= 0 && !gets) { G.UI.say('これ以上Lvは上がりません'); return; }
       G.UI.modal('<div class="head">' + A.html(u.id, 64) + '<div><h2>' + U(u).name + ' Lv' + u.lv + ' → Lv' + next.lv + '</h2><small>素質' + rank(u) + ' / ' + (will ? '<span class="up">昇格できるようになります</span>' : wake.length ? '' : '強化後の数値') + wake.map(a => ' <span class="st">覚醒「' + a.name + '」</span>').join('') + '</small></div></div>' + compare(R.stats(u, G.run), R.stats(next, G.run)) + info +
-        '<p style="margin-top:6px" class="down">' + U(f).name + ' Lv' + f.lv + ' 素質' + rank(f) + (f.pos !== null ? '(出撃中)' : '') + 'は消えます。</p><button class="big main" data-a="ok">吸収する</button><button class="big" data-a="back">選び直す</button><button class="big" data-a="x">やめる</button>', Object.assign(Object.fromEntries(marks.map((m, i) => ['s_' + i, () => M.confirmAbsorb(u, f, i)])), {
-          s_: () => M.confirmAbsorb(u, f), back: () => M.absorb(u), x: G.UI.close,
-          ok: () => { const lv = u.lv; R.absorb(G.run, u.uid, f.uid, swap); G.Audio.play('line', 1); G.FieldView.welcome(u); G.UI.refresh(); if (M.grown(u, lv)) return; if (R.canPromote(u)) M.promote(u); else { G.UI.close(); G.UI.note(A.html(u.id, 28) + '<b>' + U(u).name + '</b><span class="st">Lv' + u.lv + 'になった</span>' + (gets ? '<span class="tr">' + markName(dm) + '</span>' : '')); } }
+        '<p style="margin-top:6px" class="down">' + U(f).name + ' Lv' + f.lv + ' 素質' + rank(f) + (f.pos !== null ? '(出撃中)' : '') + 'は消えます。</p><button class="big main" data-a="ok">吸収する</button>' + (place ? '<button class="big" data-a="place">' + (u.pos === null ? '控えへ移すだけ' : '場所を替えるだけ') + '</button>' : '<button class="big" data-a="back">選び直す</button>') + '<button class="big" data-a="x">やめる</button>', Object.assign(Object.fromEntries(marks.map((m, i) => ['s_' + i, () => M.confirmAbsorb(u, f, i, place)])), {
+          s_: () => M.confirmAbsorb(u, f, undefined, place), place: () => { G.UI.close(); place(); }, back: () => M.absorb(u), x: G.UI.close,
+          ok: () => { const lv = u.lv, was = copy(u); R.absorb(G.run, u.uid, f.uid, swap); G.Audio.play('line', 1); G.FieldView.welcome(u); G.UI.refresh(); cheer(u, was, () => { if (M.grown(u, lv)) return; if (R.canPromote(u)) M.promote(u); else { G.UI.close(); G.UI.note(A.html(u.id, 28) + '<b>' + U(u).name + '</b><span class="st">Lv' + u.lv + 'になった</span>' + (gets ? '<span class="tr">' + markName(dm) + '</span>' : '')); } }); }
         }), 'sheet');
     },
 
@@ -77,9 +84,9 @@ var G = globalThis.G || (globalThis.G = {});
     // 昇格の光。押すと飛ばせる
     shine(old, u, label) {
       const el = document.getElementById('shine'), d = U(u); let done = false;
-      el.innerHTML = '<div class="rays"></div><div class="who">' + A.html(old, 128) + A.html(u.id, 128) + '</div><div class="flash"></div><div class="name">' + (label || '<span class="st">' + stars(d) + '</span> ' + d.name) + '</div>'; el.hidden = false; G.Audio.play('promote');
+      el.innerHTML = '<div class="rays"></div><div class="who">' + A.html(old, 128) + A.html(u.id, 128) + '</div><div class="flash"></div><div class="name' + (label ? '' : ' job') + '">' + (label || '<span class="st">' + stars(d) + '</span> ' + d.name) + '</div>'; el.hidden = false; G.Audio.play('promote');
       const end = () => { if (done) return; done = true; el.hidden = true; el.innerHTML = ''; G.FieldView.welcome(u); G.UI.refresh(); if (R.canPromote(u)) M.promote(u); };
-      el.onclick = end; setTimeout(end, G.quick() ? 900 : label ? 3000 : 2300); el.classList.toggle('quick', G.quick());
+      el.onclick = end; setTimeout(end, G.quick() ? 900 : 3000); el.classList.toggle('quick', G.quick());
     },
 
     // ショップ

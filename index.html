@@ -21,7 +21,7 @@ addEventListener('error', function (e) {
 }, true);
 addEventListener('load', function () { if (!window.retrying) try { sessionStorage.removeItem('ougon.retry'); } catch (x) {} });
 </script>
-<link rel="stylesheet" href="css/style.css?v=10">
+<link rel="stylesheet" href="css/style.css?v=12">
 </head>
 <body>
 <div id="root">
@@ -32,16 +32,16 @@ addEventListener('load', function () { if (!window.retrying) try { sessionStorag
   </header>
   <div id="main">
     <section id="prep"><div id="side"></div><canvas id="slot"></canvas><div class="bar"><button id="spin" class="main"></button><button id="go">戦闘開始</button></div></section>
-    <div id="fieldWrap"><canvas id="field"></canvas><button id="wish" hidden>願い石</button><button id="shop">ショップ</button><div id="toast"></div></div>
+    <div id="fieldWrap"><canvas id="field"></canvas><button id="cores" aria-label="持っているコア" hidden></button><button id="wish" hidden>願い石</button><button id="shop">ショップ</button><div id="toast"></div><div id="tip" hidden></div></div>
   </div>
   <div id="banner" hidden></div>
   <div id="shine" hidden></div>
   <div id="modal" hidden><div id="card" role="dialog"></div></div>
 </div>
-<script src="data/config.js?v=10"></script><script src="data/units.js?v=10"></script><script src="data/traits.js?v=10"></script>
-<script src="data/enemies.js?v=10"></script><script src="data/waves.js?v=10"></script><script src="data/items.js?v=10"></script><script src="data/cores.js?v=10"></script><script src="data/growth.js?v=10"></script><script src="data/mystic.js?v=10"></script><script src="data/tree.js?v=10"></script><script src="data/scenery.js?v=10"></script><script src="data/art.js?v=10"></script>
-<script src="js/run.js?v=10"></script><script src="js/battle.js?v=10"></script><script src="js/save.js?v=10"></script>
-<script src="js/audio.js?v=10"></script><script src="js/figures.js?v=10"></script><script src="js/figures2.js?v=10"></script><script src="js/figures3.js?v=10"></script><script src="js/figures4.js?v=10"></script><script src="js/art.js?v=10"></script>
-<script src="js/slotview.js?v=10"></script><script src="js/fieldview.js?v=10"></script><script src="js/menus.js?v=10"></script><script src="js/pages.js?v=10"></script><script src="js/main.js?v=10"></script>
+<script src="data/config.js?v=12"></script><script src="data/units.js?v=12"></script><script src="data/traits.js?v=12"></script>
+<script src="data/enemies.js?v=12"></script><script src="data/waves.js?v=12"></script><script src="data/items.js?v=12"></script><script src="data/cores.js?v=12"></script><script src="data/growth.js?v=12"></script><script src="data/mystic.js?v=12"></script><script src="data/tree.js?v=12"></script><script src="data/scenery.js?v=12"></script><script src="data/art.js?v=12"></script>
+<script src="js/run.js?v=12"></script><script src="js/battle.js?v=12"></script><script src="js/save.js?v=12"></script>
+<script src="js/audio.js?v=12"></script><script src="js/figures.js?v=12"></script><script src="js/figures2.js?v=12"></script><script src="js/figures3.js?v=12"></script><script src="js/figures4.js?v=12"></script><script src="js/heroes.js?v=12"></script><script src="js/heroes2.js?v=12"></script><script src="js/heroes3.js?v=12"></script><script src="js/art.js?v=12"></script>
+<script src="js/slotview.js?v=12"></script><script src="js/fieldview.js?v=12"></script><script src="js/menus.js?v=12"></script><script src="js/pages.js?v=12"></script><script src="js/main.js?v=12"></script>
 </body>
 </html>

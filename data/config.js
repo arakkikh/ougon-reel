@@ -31,8 +31,7 @@ DATA.config = {
   crowd: { base: 3, step: 0.42, max: 12 }, // 敵の数。base + step×ウェーブ(maxまで)
   baseGold: 300, stepGold: 10,           // ふつうのウェーブの報酬
   strongGold: 150, bossGold: 250,        // 強敵・ボスで足される報酬
-  // 上級・希少・伝説の出る確率(解放した直後)
-  gradeOdds: { adv: 0.08, rare: 0.03, legend: 0.005 },
+  advOdds: 0.15,         // 上級の仲間が来る確率(スキルツリーでさらに上がる)
   rageStart: 40,         // 長引いた戦闘で敵が強くなり始める秒数
   // 絵柄の出やすさ(大きいほど出る)
   symbolWeight: { senshi: 14, yumi: 14, yari: 14, mahou: 14, kihei: 14, kettou: 14, wild: 8 } // wild=ジョーカー

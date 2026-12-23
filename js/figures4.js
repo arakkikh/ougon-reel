@@ -1,25 +1,7 @@
-// ドット絵の続き(スキルツリーで解放する12の職業、宝具、刻印、願い石)
+// ドット絵の続き(宝具、刻印、願い石)
 (function () {
-  const { put, R, E, T, L, dot, bow, C, FIG } = G.Figures.kit, { man, cape, helm, plume, blade, shield, pole, staff, horse, lance } = G.Figures.parts;
+  const { put, R, E, T, L, dot, bow, C, FIG } = G.Figures.kit;
   const { INK, STEEL, DSTEEL, GOLD, WOOD, RED, WHITE } = C, BONE = '#e9e4cf', SOUL = '#7ff0b0', TEAL = '#5ac8b8', ARC = '#8f9cff';
-  const skull = b => { put(BONE, E(15.5, 9.5 + b, 6.4, 6)); put(BONE, R(14, 14 + b, 7, 3)); put(INK, R(15, 9 + b, 3, 3), true); put(INK, R(19, 9 + b, 3, 3), true); dot(16, 10 + b, SOUL); dot(20, 10 + b, SOUL); for (const x of [15, 17, 19]) dot(x, 16 + b, INK); };
-  const gun = (b, f, big) => { const y = f === 2 ? 18 : 19 + b, n = big ? 3 : 2; put(WOOD, T(12, y, 18, y, 14, y + 6)); put(big ? GOLD : DSTEEL, R(16, y - (big ? 2 : 1), big ? 13 : 14, n + (big ? 2 : 0))); if (f === 2) { put('#ffcf4a', T(big ? 28 : 29, y - 3, 32, y, big ? 28 : 29, y + 4), true); } };
-  const wing = (b, f, col, big) => { const y = f === 1 ? 2 : 0; put(col, T(12, 16 + b, 1, 5 + y + b, 0, 15 + y + b, 4, 23 + b)); if (big) put(col, T(12, 20 + b, 2, 22 + y + b, 5, 28 + b)); put('#cfd8ea', L(3, 9 + y + b, 11, 17 + b), true); };
-  const fork = (col, big) => (x, y, h) => { if (h) { for (const k of big ? [-4, 0, 4] : [-3, 3]) put(col, L(x - 1, y + k, 31, y + k * 0.8)); put(col, R(x - 2, y - 4, 2, 9)); } else { for (const k of big ? [-4, 0, 4] : [-3, 3]) put(col, L(x + k, y + 1, x + k * 0.8, 0)); put(col, R(x - 4, y + 1, 9, 2)); } };
-  Object.assign(FIG, {
-    gravekeep: man({ cloth: '#5a6a5f', belt: WOOD, back: b => cape('#33403a', b), hat: b => { put('#33403a', (i, j) => E(14.5, 9 + b, 7.8, 7.6)(i, j) && (j <= 8 + b || i <= 11)); dot(20, 11 + b, SOUL, 2); }, front: (b, f) => { put('#8f98a0', R(18, 14 + b, 10, 14)); put('#8f98a0', E(23, 14.5 + b, 5, 3.5)); put('#5f6a70', R(22, 16 + b, 2, 8), true); put('#5f6a70', R(20, 18 + b, 6, 2), true); if (f === 2) put(DSTEEL, L(16, 14, 31, 10, 2)); } }),
-    deathknight: man({ cloth: '#2f2b40', belt: SOUL, boot: INK, back: b => cape('#1f3a33', b), mid: b => put(SOUL, R(15, 19 + b, 2, 6), true), hat: b => { skull(b); put('#3a3550', (i, j) => E(15.5, 8 + b, 8, 7)(i, j) && j <= 6 + b); put('#3a3550', T(9, 6 + b, 3, 0, 13, 3 + b)); put('#3a3550', T(18, 3 + b, 28, 0, 22, 6 + b)); }, front: (b, f) => { shield('#2f2b40', SOUL, b); blade(b, f, SOUL, 2, '#8d93a8'); } }),
-    gunner: man({ cloth: '#8a5a34', belt: GOLD, hat: b => { put('#5b3a24', E(14.5, 6 + b, 6.6, 4.4)); put('#5b3a24', R(6, 8 + b, 19, 2)); put(GOLD, R(16, 5 + b, 6, 3)); dot(18, 6 + b, '#8fe8ff', 2); }, front: (b, f) => gun(b, f) }),
-    cannoneer: man({ cloth: '#33488f', belt: GOLD, back: b => cape('#8a5a34', b), mid: b => { put(GOLD, R(9, 16 + b, 4, 3)); put(GOLD, R(19, 16 + b, 4, 3)); }, hat: b => { helm('#b8763a', b); put(GOLD, R(9, 7 + b, 14, 2)); put('#8fe8ff', R(17, 10 + b, 5, 3), true); put(DSTEEL, L(10, 5 + b, 7, 0, 2)); }, front: (b, f) => gun(b, f, true) }),
-    abysspear: man({ cloth: '#2f5a6a', belt: TEAL, skin: '#a8d8c8', hat: b => { put('#2f5a6a', (i, j) => E(15, 9 + b, 6.8, 6.4)(i, j) && (j <= 7 + b || i <= 10)); put(TEAL, T(10, 6 + b, 5, 0, 14, 3 + b)); put(TEAL, T(15, 3 + b, 17, -2, 20, 4 + b)); }, front: (b, f) => pole(b, f, fork(TEAL), '#274a5a') }),
-    abysslord: man({ cloth: '#1f3550', belt: GOLD, skin: '#8fd0c0', back: b => { cape('#143040', b); for (const [x, y] of [[2, 24], [6, 28], [10, 27]]) put(TEAL, L(10, 20 + b, x, y, 2)); }, hat: b => { put('#143040', (i, j) => E(15, 9 + b, 7.2, 6.8)(i, j) && (j <= 7 + b || i <= 10)); put(GOLD, T(8, 7 + b, 6, -1, 12, 4 + b, 15.5, -2, 19, 4 + b, 25, -1, 23, 7 + b)); dot(18, 10 + b, '#ffe27a', 2); dot(21, 10 + b, '#ffe27a', 2); }, front: (b, f) => pole(b, f, fork(GOLD, true), '#143040') }),
-    arcanist: man({ robe: '#3f4a9a', trim: ARC, hat: b => { put('#3f4a9a', (i, j) => E(14.5, 9 + b, 7.6, 7.4)(i, j) && (j <= 7 + b || i <= 11)); put(ARC, R(10, 7 + b, 12, 1), true); dot(15, 4 + b, '#fff3a0', 2); }, front: (b, f) => { put('#e8d8b0', R(17, 18 + b, 9, 7)); put('#8d2140', R(21, 18 + b, 1, 7), true); for (const [x, y] of f === 2 ? [[27, 6], [30, 12], [24, 9]] : [[26, 11], [29, 15]]) put(ARC, E(x, y + b, 1.8, 1.8), true); } }),
-    archsage: man({ robe: '#27306e', trim: GOLD, back: b => { cape('#5a4ac0', b); for (let i = 0; i < 6; i++) { const a = i * 1.047 + b * 0.3; put(ARC, E(14 + Math.cos(a) * 12, 13 + Math.sin(a) * 11, 1.6, 1.6), true); } }, hat: b => { put(WHITE, T(13, 14 + b, 22, 14 + b, 20, 26 + b, 15, 24 + b)); put(WHITE, (i, j) => E(15, 9 + b, 6.8, 6)(i, j) && i <= 10); put(GOLD, R(9, 6 + b, 13, 2)); put(ARC, T(15, 1 + b, 18, 5 + b, 15, 8 + b, 12, 5 + b), true); }, front: (b, f) => staff(b, f, '#b8c4ff', GOLD, 3.4) }),
-    wingblade: man({ cloth: '#dfe7f2', belt: GOLD, back: (b, f) => wing(b, f, WHITE), hat: b => { put('#e8c86a', (i, j) => E(15, 8.5 + b, 6.8, 6)(i, j) && (j <= 7 + b || i <= 10)); put(GOLD, L(10, 1 + b, 20, 1 + b)); }, front: (b, f) => blade(b, f, '#bff0ff', 2, GOLD) }),
-    seraph: man({ cloth: WHITE, belt: GOLD, back: (b, f) => { wing(b, f, '#fff6d0', true); put(GOLD, (i, j) => { const q = ((i - 15) / 8) ** 2 + ((j - 2 - b) / 2.6) ** 2; return q <= 1 && q > 0.45; }, true); }, mid: b => { put(GOLD, R(9, 16 + b, 4, 4)); put(GOLD, R(19, 16 + b, 4, 4)); }, hat: b => { put('#f0d880', (i, j) => E(15, 9 + b, 7, 6)(i, j) && (j <= 8 + b || i <= 11)); put('#f0d880', R(8, 9 + b, 4, 9)); put(GOLD, R(12, 7 + b, 10, 1), true); dot(19, 6 + b, '#58d6e8', 2); }, front: (b, f) => blade(b, f, '#ffe27a', 3, WHITE) }),
-    ghostcav: horse({ H: '#8fb8a8', M: '#4f8a78', cloth: '#33403a', body: '#4a5a55', cape: '#33403a', skin: '#bfe8d0', hat: () => { put('#33403a', (i, j) => E(14, 7, 5.4, 5.4)(i, j) && (j <= 6 || i <= 11)); dot(16, 8, SOUL, 2); }, arm: lance('#bfe8d0', SOUL) }),
-    hadesrider: horse({ H: '#2b2838', M: SOUL, cloth: '#1f3a33', bard: '#3a3550', face: BONE, body: '#2f2b40', cape: '#1f5a48', skin: BONE, hat: () => { put('#3a3550', (i, j) => E(14, 6, 5.4, 4.6)(i, j) && j <= 6); put('#3a3550', T(10, 4, 5, -2, 13, 2)); put('#3a3550', T(15, 2, 23, -2, 18, 4)); dot(16, 8, SOUL, 2); }, arm: f => { if (f === 2) { put(WOOD, L(12, 18, 31, 14, 2)); put(SOUL, T(28, 14, 35, 18, 32, 28, 31, 18)); } else { put(WOOD, L(17, 22, 23, 2, 2)); put(SOUL, T(21, 2, 33, 1, 36, 11, 30, 5)); } } })
-  });
   // 宝具の形。色を変えて使い回す
   const shape = {
     glove: k => { put(k, R(3, 5, 9, 8)); for (const x of [3, 6, 9]) put(k, R(x, 2, 2, 4)); put(k, R(12, 7, 3, 4)); put(GOLD, R(3, 12, 9, 3)); },
@@ -39,7 +21,23 @@
   for (const id in DATA.gear) { const [s, k] = DATA.gear[id].icon; FIG['gr_' + id] = [16, () => shape[s](k)]; }
   // 刻印は、系統の色の円に等級の色の縁。印の形は系統ごとに違う
   const sign = { senshi: () => put(WHITE, T(4, 5, 12, 5, 12, 9, 8, 13, 4, 9), true), yumi: () => { put(WHITE, L(4, 12, 12, 4), true); put(WHITE, T(8, 3, 13, 3, 13, 8), true); }, yari: () => { put(WHITE, R(7, 6, 2, 7), true); put(WHITE, T(8, 2, 11, 7, 5, 7), true); }, mahou: () => put(WHITE, T(8, 3, 9.5, 6.5, 13, 8, 9.5, 9.5, 8, 13, 6.5, 9.5, 3, 8, 6.5, 6.5), true), kihei: () => put(WHITE, (i, j) => { const q = ((i - 7.5) / 4.2) ** 2 + ((j - 7.5) / 4.6) ** 2; return q <= 1 && q > 0.35 && !(j > 9 && i > 5 && i < 10); }, true), kettou: () => { put(WHITE, L(4, 4, 11, 11), true); put(WHITE, L(11, 4, 4, 11), true); }, jester: () => { put(WHITE, E(5, 6, 1.5, 1.5), true); put(WHITE, E(10.5, 6, 1.5, 1.5), true); put(WHITE, R(5, 10, 6, 2), true); } };
-  for (const id in DATA.marks) { const m = DATA.marks[id]; FIG['mk_' + id] = [16, () => { put(DATA.grades[m.grade].color, E(7.5, 7.5, 7.6, 7.6)); put(DATA.lines[m.line].color, E(7.5, 7.5, 5.8, 5.8), true); sign[m.line](); }]; }
+  // 新しい13種の刻印は、効果がわかる形にする
+  const own = {
+    senshi_normal: () => { put(WHITE, T(8, 2, 13, 8, 10, 8, 10, 13, 6, 13, 6, 8, 3, 8), true); },
+    yumi_normal: () => { for (const y of [4, 7, 10]) { put(WHITE, R(3, y, 8, 1), true); put(WHITE, T(10, y - 1, 13, y + 0.5, 10, y + 2), true); } },
+    yari_normal: () => { put(WHITE, R(2, 7, 9, 2), true); put(WHITE, T(10, 4, 14, 8, 10, 12), true); put(WHITE, R(5, 4, 1, 8), true); put(WHITE, R(8, 4, 1, 8), true); },
+    mahou_normal: () => { put(WHITE, E(7.5, 7.5, 1.8, 1.8), true); for (const [x, y] of [[3, 4], [11, 4], [3, 10], [11, 10]]) put(WHITE, R(x, y, 2, 2), true); },
+    kihei_normal: () => put(WHITE, T(9, 2, 4, 9, 7, 9, 6, 14, 12, 6, 8, 6), true),
+    kettou_normal: () => { for (const x of [3, 7]) { put(WHITE, L(x, 4, x + 4, 7, 1), true); put(WHITE, L(x, 11, x + 4, 8, 1), true); put(WHITE, L(x + 1, 4, x + 5, 7, 1), true); put(WHITE, L(x + 1, 11, x + 5, 8, 1), true); } },
+    senshi_adv: () => put('#ffe27a', T(8, 2, 9.5, 6, 14, 6, 10.5, 9, 12, 13, 8, 10.6, 4, 13, 5.5, 9, 2, 6, 6.5, 6), true),
+    yumi_adv: () => { put(WHITE, E(7.5, 7.5, 5, 3), true); put('#1d1320', E(7.5, 7.5, 2, 2), true); put(WHITE, L(3, 12, 12, 3), true); },
+    yari_adv: () => { put(WHITE, R(3, 4, 2, 8), true); put(WHITE, R(6, 7, 4, 2), true); put(WHITE, T(9, 4, 14, 8, 9, 12), true); },
+    mahou_adv: () => { put('#9be84a', T(8, 2, 12, 9, 10.5, 13, 5.5, 13, 4, 9), true); put('#1d1320', R(6, 9, 1, 2), true); put('#1d1320', R(9, 9, 1, 2), true); },
+    kihei_adv: () => { put(WHITE, T(3, 3, 13, 3, 13, 8, 8, 14, 3, 8), true); put(DATA.lines.kihei.color, R(7, 5, 2, 6), true); },
+    kettou_adv: () => { put('#ff9aa8', T(8, 2, 12, 9, 10.5, 13, 5.5, 13, 4, 9), true); put(WHITE, R(6, 8, 1, 3), true); },
+    jester_normal: () => { put('#1d1320', T(2, 5, 6, 8, 2, 11), true); put('#1d1320', T(14, 5, 10, 8, 14, 11), true); put('#1d1320', E(7.5, 7.5, 1.4, 1.4), true); }
+  };
+  for (const id in DATA.marks) { const m = DATA.marks[id]; FIG['mk_' + id] = [16, () => { put(DATA.grades[m.grade].color, E(7.5, 7.5, 7.6, 7.6)); put(DATA.lines[m.line].color, E(7.5, 7.5, 5.8, 5.8), true); (own[id] || sign[m.line])(); }]; }
   for (const id in DATA.wishes) { const w = DATA.wishes[id]; FIG['w_' + id] = [16, () => { put('#6a6478', T(3, 14, 1, 7, 4, 2, 11, 1, 15, 6, 14, 13, 9, 16)); put(w.color, T(8, 3, 9.4, 6.4, 13, 8, 9.4, 9.6, 8, 13, 6.6, 9.6, 3, 8, 6.6, 6.4), true); dot(7, 7, WHITE, 2); }]; }
   FIG.drop = [16, () => { put('#ffe27a', T(8, 0, 13, 9, 11, 14, 5, 14, 3, 9)); put(WHITE, L(6, 10, 8, 4), true); dot(9, 11, '#ffb02e', 2); }];
 })();
