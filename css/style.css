@@ -138,3 +138,10 @@ button:active { transform:translateY(2px); } button.dim { opacity:.45; }
 /* 持っているコア */
 #cores { position:absolute; top:4px; z-index:2; display:grid; grid-template-columns:repeat(3,18px); gap:1px; padding:2px; background:#1d1320d0; border:2px solid var(--line); } #cores[hidden] { display:none; } #cores .ico { width:18px; height:18px; } #cores small { font-size:12px; line-height:18px; color:#ffd84a; }
 #card .clist { display:grid; grid-template-columns:1fr 1fr; gap:2px 16px; text-align:left; } .clist .foe .ico { flex:none; } .clist .foe > div { flex:1; min-width:0; }
+
+/* 戦場の枠(羊皮紙色) */
+#fieldWrap::after { content:""; position:absolute; inset:0; pointer-events:none; box-shadow:inset 0 0 0 1px #6b5238, inset 0 0 0 5px #e6d5a8, inset 0 0 0 6px #a5865a; }
+/* 昇格: 光の柱が立ち、新しい姿が大きくなって現れる */
+#shine .pillar { position:absolute; left:50%; top:0; bottom:22%; width:150px; margin-left:-75px; background:linear-gradient(90deg,#f2b63266 0 14%,#ffe27aaa 14% 32%,#fffbe0dd 32% 68%,#ffe27aaa 68% 86%,#f2b63266 86%); animation:pillar 2.3s steps(16) forwards; }
+@keyframes pillar { 0%,28% { transform:scaleX(0); opacity:0; } 42% { transform:scaleX(1.15); opacity:1; } 70% { transform:scaleX(1); opacity:.9; } 100% { transform:scaleX(.8); opacity:.45; } }
+#shine .who { width:160px; height:160px; margin:-96px -80px; animation:grow 2.3s steps(8) forwards; transform-origin:50% 90%; } @keyframes grow { 0%,40% { transform:scale(.8); } 52% { transform:scale(1.2); } 64%,100% { transform:scale(1); } }

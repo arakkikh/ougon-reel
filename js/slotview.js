@@ -2,7 +2,7 @@
 var G = globalThis.G || (globalThis.G = {});
 G.SlotView = {
   W: 236, H: 214, AH: 28, CW: 72, CH: 50, FX: 10, FY: 32,
-  reels: null, mode: 'idle', t: 0, lines: [], options: [], done: null, clock: 0, shake: 0, coins: [],
+  reels: null, mode: 'idle', t: 0, lines: [], options: [], done: null, clock: 0, shake: 0, jack: 0, coins: [],
 
   init(canvas) {
     const S = G.SlotView; S.cv = canvas; S.c = canvas.getContext('2d');
@@ -58,7 +58,7 @@ G.SlotView = {
   skip() { const S = G.SlotView; if (S.mode === 'spin') S.t = 99; else if (S.mode === 'show') S.t = 99; },
 
   update(dt) {
-    const S = G.SlotView; S.clock += dt; S.t += dt; S.shake = Math.max(0, S.shake - dt * 3);
+    const S = G.SlotView; S.clock += dt; S.t += dt; S.jack = Math.max(0, S.jack - dt); S.shake = Math.max(0, S.shake - dt * 3);
     S.coins = S.coins.filter(o => { o.t += dt; o.x += o.vx * dt; o.y += o.vy * dt; o.vy += 520 * dt; return o.y < S.H + 10; });
     if (S.mode === 'spin') {
       let all = true;
@@ -73,6 +73,8 @@ G.SlotView = {
       });
       if (all) {
         S.tensed = false; S.t = 0; S.shown = -1;
+        // 大当たり(2列以上がそろう、またはジョーカーがそろう)
+        if (S.pending.length > 1 || S.pending.some(q => q.sym === 'wild')) { S.jack = 2; S.shake = 1; }
         if (S.pending.length) S.mode = 'show';
         else { S.mode = 'idle'; G.Audio.play('miss'); S.finish(); }
       }
@@ -99,7 +101,7 @@ G.SlotView = {
     const fast = S.mode !== 'idle', step = Math.floor(S.clock * (S.tensed ? 16 : fast ? 9 : 2));
     for (let i = 0; i < 9; i++) for (const sd of [0, 1]) { const on = (i + step + sd) % 3 === 0; c.fillStyle = on ? '#ffffff' : '#a3201f'; c.fillRect((sd ? S.FX + w + 4 : S.FX - 4) - 2, S.FY + 6 + i * (h - 16) / 8, 4, 4); }
     c.save(); c.beginPath(); c.rect(S.FX, S.FY, w, h); c.clip();
-    c.fillStyle = '#fff3d6'; c.fillRect(S.FX, S.FY, w, h);
+    c.fillStyle = '#b9b4bf'; c.fillRect(S.FX, S.FY, w, h);
     S.reels.forEach((r, i) => {
       const x = S.FX + S.CW * i;
       for (let row = -1; row <= 3; row++) {
@@ -107,13 +109,13 @@ G.SlotView = {
         const sym = idx < 0 ? r.base : r.strip[idx]; if (!sym) continue;
         const y = S.FY + S.CH * (row - fr + (r.fall && row >= 0 && row < 3 ? (r.from[row] - row) * r.fall : 0)) + S.CH / 2 + (r.bump ? Math.sin(r.bump * 3.14) * 4 : 0);
         const u = DATA.units[sym];
-        c.fillStyle = u ? G.Art.color(sym) + '4a' : '#ffd34d90';
-        c.fillRect(x + 4, y - S.CH / 2 + 2, S.CW - 8, S.CH - 4);
-        G.Art.draw(c, sym, x + S.CW / 2, y, 46, S.k);
+        c.fillStyle = u ? '#d9d5dd' : '#ffe08a'; c.fillRect(x + 3, y - S.CH / 2 + 2, S.CW - 6, S.CH - 4); c.fillStyle = u ? '#ece9ef' : '#fff3c4'; c.fillRect(x + 3, y - S.CH / 2 + 2, S.CW - 6, 2);
+        G.Art.draw(c, S.icon(sym), x + S.CW / 2, y, 43, S.k);
       }
-      if (i) { c.fillStyle = '#7a4a2a'; c.fillRect(x - 1, S.FY, 2, h); }
+      if (i) { c.fillStyle = '#4a4352'; c.fillRect(x - 1, S.FY, 2, h); }
     });
-    c.fillStyle = 'rgba(60,30,20,.3)'; c.fillRect(S.FX, S.FY, w, 4); c.fillRect(S.FX, S.FY + h - 4, w, 4);
+    if (S.jack > 0) S.glory(c, w, h);
+    c.fillStyle = 'rgba(40,30,50,.3)'; c.fillRect(S.FX, S.FY, w, 4); c.fillRect(S.FX, S.FY + h - 4, w, 4);
     c.restore();
 
     // 揃ったライン
@@ -138,10 +140,19 @@ G.SlotView = {
       c.fillRect(x, y, bw, bh);
       c.fillStyle = on ? '#2b1900' : '#fbf3e2'; const ax = x + bw / 2 - (o ? 13 : 0), ay = y + bh / 2;
       for (let q = 0; q < 4; q++) c.fillRect(ax - 8 + q * 2, ay + dir * (q * 2 - 3) - 1, 16 - q * 4, 2);
-      if (o) G.Art.draw(c, o.hits[0].sym, x + bw / 2 + 12, ay, 24, S.k);
+      if (o) G.Art.draw(c, S.icon(o.hits[0].sym), x + bw / 2 + 12, ay, 22, S.k);
       c.globalAlpha = 1;
     }
     for (const o of S.coins) { const a = [8, 6, 2, 6][Math.floor(o.t * 14) % 4]; c.fillStyle = '#8a5a10'; c.fillRect(o.x - a / 2 - 1.5, o.y - 5.5, a + 3, 11); c.fillStyle = '#ffd84a'; c.fillRect(o.x - a / 2, o.y - 4, a, 8); }
+  },
+  // リールの絵柄。武器や兜のアイコンがあればそれを使う
+  icon: sym => G.Art.images['sy_' + sym] ? 'sy_' + sym : sym,
+  // 大当たりの、金色の光の柱と放射状の光
+  glory(c, w, h) {
+    const S = G.SlotView, a = Math.min(1, S.jack * 1.6), cx = S.FX + w / 2, cy = S.FY + h / 2, spin = Math.floor(S.clock * 12) * 0.05; c.save();
+    c.globalAlpha = 0.5 * a; for (let i = 0; i < 14; i++) { const q = spin + i * 0.4488; c.fillStyle = i % 2 ? '#fff0a8' : '#f2b632'; for (let k = 18; k < 140; k += 4) { const n = 2 + Math.floor(k / 14) * 2; c.fillRect(Math.round((cx + Math.cos(q) * k - n / 2) / 2) * 2, Math.round((cy + Math.sin(q) * k - n / 2) / 2) * 2, n, n); } }
+    const grow = Math.min(1, (2 - S.jack) * 5), wide = Math.round((26 + Math.floor(S.clock * 10) % 2 * 4) * grow); c.globalAlpha = 0.4 * a; for (const [k, col] of [[1, '#f2b632'], [0.66, '#ffe27a'], [0.3, '#fffbe0']]) { c.fillStyle = col; const n = Math.round(wide * k) * 2; c.fillRect(cx - n / 2, S.FY, n, h); }
+    c.restore();
   },
   line(cells, col, w, alpha, dash) {
     const S = G.SlotView, c = S.c, p = cells.map(q => S.center(q[0], q[1]));

@@ -1,7 +1,7 @@
 // 戦場の見た目と、ドラッグでの配置(横画面。左が城門、右から敵が来る)
 var G = globalThis.G || (globalThis.G = {});
 G.FieldView = {
-  BENCH: 52, padL: 0, padR: 0, padB: 0, fx: [], shake: 0, clock: 0, drag: null, hidden: new Set(), battle: null, lunge: {},
+  BENCH: 52, padL: 0, padR: 0, padB: 0, fx: [], shake: 0, clock: 0, drag: null, hidden: new Set(), battle: null, lunge: {}, hurt: {},
   RANK: { S: '#ffd84a', A: '#ff9d6b', B: '#9fd4ff', C: '#e2dccd', D: '#b3aa9a' },
   FONT: 'DotJP,"Hiragino Sans",sans-serif',
 
@@ -72,7 +72,7 @@ G.FieldView = {
         const toxic = e.kind === 'venom' || e.kind === 'dot'; F.fx.push({ k: 'num', x: e.x - 5, y: e.y + (Math.random() - 0.5) * 6, n: e.n, t: 0, life: 0.6, col: toxic ? '#8bea4a' : e.side === 'u' ? '#ff9aa8' : e.crit ? '#ffd84a' : '#ffffff', big: e.crit });
         if (far.includes(e.kind)) F.fx.push({ k: 'shot', x: e.fx, y: e.fy, tx: e.x, ty: e.y, t: 0, life: 0.16, magic, col: e.side === 'u' ? '#ff8f70' : '#fff0c0' });
         if (toxic) continue;
-        F.lunge[e.from] = { t: 0.2, dy: far.includes(e.kind) ? 0 : Math.sign(e.y - e.fy) * 2 };
+        F.lunge[e.from] = { t: 0.2, dy: far.includes(e.kind) ? 0 : Math.sign(e.y - e.fy) * 2, cut: !far.includes(e.kind) }; if (!F.hurt[e.to]) F.hurt[e.to] = 0.3;
         A.play(magic || big ? 'fire' : far.includes(e.kind) ? 'arrow' : 'melee');
         if (big) F.shake = Math.max(F.shake, e.side === 'u' ? 0.5 : 0.22);
       } else if (e.k === 'heal') { F.fx.push({ k: 'num', x: e.x - 6, y: e.y, n: '+' + e.n, t: 0, life: 0.7, col: '#7fe884' }); A.play('heal'); }
@@ -89,7 +89,7 @@ G.FieldView = {
       else if (e.k === 'shield') F.fx.push({ k: 'ring', x: e.x, y: e.y, r: e.all ? 26 : 9, t: 0, life: 0.4, col: '#7fc4ff' });
       else if (e.k === 'thrust') F.fx.push({ k: 'thrust', x: e.x, y: e.y, tx: e.tx, ty: e.ty, t: 0, life: 0.2 });
       else if (e.k === 'revive' || e.k === 'call') F.fx.push({ k: 'ring', x: e.x, y: e.y, r: 20, t: 0, life: 0.5, col: e.k === 'call' ? '#93c04e' : '#ffd84a' });
-      else if (e.k === 'die') { A.play('die'); if (e.size > 14) { F.shake = 1; A.play('fire'); for (const r of [14, 26, 40]) F.fx.push({ k: 'ring', x: e.x, y: e.y, r, t: 0, life: 0.6, col: r === 26 ? '#ffffff' : '#ffd84a' }); }
+      else if (e.k === 'die') { A.play('die'); F.fx.push({ k: 'gone', x: e.x, y: e.y, key: e.key, side: e.side, t: 0, life: 0.55 }); if (e.size > 14) { F.shake = 1; A.play('fire'); for (const r of [14, 26, 40]) F.fx.push({ k: 'ring', x: e.x, y: e.y, r, t: 0, life: 0.6, col: r === 26 ? '#ffffff' : '#ffd84a' }); }
         // 1.2秒以内に続けて倒すと連続撃破
         if (e.side === 'e') { const t = F.battle ? F.battle.t : 0; F.combo = t - (F.comboAt || -9) < 1.2 && t >= F.comboAt ? F.combo + 1 : 1; F.comboAt = t; if (F.combo >= 3) F.comboShow = { n: F.combo, t: 1 }; } for (let i = 0; i < 8; i++) { const a = i * 0.785; F.fx.push({ k: 'puff', x: e.x, y: e.y, vx: Math.cos(a) * 15, vy: Math.sin(a) * 15, t: 0, life: 0.4, col: i % 2 ? '#f6efdf' : '#a99bb8' }); } }
       else if (e.k === 'pass') { A.play('pass'); F.shake = 1; F.fx.push({ k: 'num', x: e.x, y: 116, n: '突破された', t: 0, life: 1, col: '#ff7d93', big: true }); }
@@ -100,6 +100,7 @@ G.FieldView = {
     const F = G.FieldView; F.clock += dt; F.shake = Math.max(0, F.shake - dt * 2.5);
     F.fx = F.fx.filter(f => (f.t += dt) < f.life);
     if (F.comboShow && (F.comboShow.t -= dt) <= 0) F.comboShow = null;
+    for (const k in F.hurt) if ((F.hurt[k] -= dt) <= 0) delete F.hurt[k];
     for (const k in F.lunge) if ((F.lunge[k].t -= dt) <= 0) delete F.lunge[k];
   },
 
@@ -116,8 +117,8 @@ G.FieldView = {
   scene() { return DATA.scenery[G.FieldView.stageId()]; },
   // 背景は小さなドット画として一度だけ描き、引き伸ばして使う
   scenery(c, v) {
-    const F = G.FieldView, d = v.d, H = F.battle ? F.h : v.h, id = [F.w, H, v.s, d, F.padL, F.stageId()].join();
-    if (F.bgId !== id) { F.bg = document.createElement('canvas'); F.bg.width = Math.ceil(F.w / d); F.bg.height = Math.ceil(H / d); F.bgId = id; F.paint(F.bg.getContext('2d'), F.bg.width, F.bg.height, y => Math.round(v.X(y) / d), x => Math.round(v.Y(x) / d)); }
+    const F = G.FieldView, wood = F.stageId() === 'forest', d = wood ? G.Art.big(v.d) : v.d, H = F.battle ? F.h : v.h, id = [F.w, H, v.s, d, F.padL, F.stageId()].join();
+    if (F.bgId !== id) { F.bg = document.createElement('canvas'); F.bg.width = Math.ceil(F.w / d); F.bg.height = Math.ceil(H / d); F.bgId = id; (wood ? G.Forest : F).paint(F.bg.getContext('2d'), F.bg.width, F.bg.height, y => Math.round(v.X(y) / d), x => Math.round(v.Y(x) / d)); }
     c.imageSmoothingEnabled = false; c.drawImage(F.bg, 0, 0, F.bg.width * d, F.bg.height * d);
     // 城門のかがり火(ドットの炎)
     const k = Math.floor(F.clock * 8);
@@ -226,7 +227,7 @@ G.FieldView = {
       const x = v.X(wy), y = v.Y(wx) + v.s * 4, move = seen && Math.abs(o.y - o.py) + Math.abs(o.x - o.px) > 0.05;
       const f = l ? 2 : Math.floor(F.clock * (move ? 7 : 2) + o.id * 0.5) % 2, n = G.Figures.size(o.key);
       if (o.shield > 0) { c.fillStyle = 'rgba(127,196,255,.75)'; const w = 13 * v.d; c.fillRect(x - w, y - v.d * 2, w * 2, v.d * 4); }
-      const D = o.tiny > 0 ? v.d * 0.62 : v.d; G.Art.stand(c, o.key, x, y, D, f, o.side); if (o.wake) F.aura(c, o.wake, x, y, v.d); if (o.dot || o.venom) { c.fillStyle = '#9be84a'; for (let i = 0; i < 3; i++) c.fillRect(Math.round(x + (i * 6 - 6) * v.d), Math.round(y - (4 + (F.clock * 12 + i * 5) % 14) * v.d), 2 * v.d, 2 * v.d); } if (o.slow > 0) { c.fillStyle = '#8fd8ff'; for (let i = -1; i < 2; i++) c.fillRect(Math.round(x + i * 6 * v.d), Math.round(y - v.d), 3 * v.d, v.d * 2); } bars.push([o, x, y - n * D * 0.98 - 3, n * v.d, y]);
+      const D = o.tiny > 0 ? v.d * 0.62 : v.d; const top = G.Art.stand(c, o.key, x, y, D, f, o.side, F.hurt[o.id] > 0.2); if (l && l.cut) F.slash(c, x, y, D, l, o.side); if (o.wake) F.aura(c, o.wake, x, y, v.d); if (o.dot || o.venom) { c.fillStyle = '#9be84a'; for (let i = 0; i < 3; i++) c.fillRect(Math.round(x + (i * 6 - 6) * v.d), Math.round(y - (4 + (F.clock * 12 + i * 5) % 14) * v.d), 2 * v.d, 2 * v.d); } if (o.slow > 0) { c.fillStyle = '#8fd8ff'; for (let i = -1; i < 2; i++) c.fillRect(Math.round(x + i * 6 * v.d), Math.round(y - v.d), 3 * v.d, v.d * 2); } bars.push([o, x, G.Art.images[o.key] ? top - 7 : y - n * D * 0.98 - 3, n * v.d, y]);
     }
     for (const [o, x, y, w0] of bars) { const w = Math.round(Math.min(90, w0 * 0.72)), X = Math.round(x - w / 2), Y = Math.max(4, Math.round(y)); c.fillStyle = '#1d1320'; c.fillRect(X - 2, Y - 2, w + 4, 7); c.fillStyle = '#5a4560'; c.fillRect(X, Y, w, 3); c.fillStyle = o.side === 'u' ? '#62d66b' : '#ff5a68'; c.fillRect(X, Y, Math.ceil(w * Math.max(0, o.hp / o.max)), 3); }
     for (const [o, x, y, , foot] of bars) { if (o.side === 'e') F.drawStatus(c, o, x, Math.max(24, y), v); else if (o.uid) { const u = G.run.units.find(q => q.uid === o.uid); if (u && u.marks) F.drawMarks(c, u, x, foot - 1, u.marks.length > 3); } }
@@ -234,12 +235,17 @@ G.FieldView = {
     F.drawFx(c, v);
     if (F.comboShow) { const p = F.comboShow.t; c.globalAlpha = Math.min(1, p * 3); F.text(c, F.comboShow.n + '連続撃破!', F.padL + (F.w - F.padL) * 0.5, v.h * 0.16, 22 + Math.min(10, F.comboShow.n) + (p > 0.85 ? 6 : 0), '#ffd84a'); c.globalAlpha = 1; }
   },
+  // 武器の軌跡。前へ向かって、弧を描く白い光
+  slash(c, x, y, d, l, side) {
+    const p = 1 - l.t / 0.2, s = side === 'e' ? -1 : 1; for (let i = 0; i < 7; i++) { const a = -1.25 + (p * 1.1 + i / 7) * 1.25, n = (i > 3 ? 3 : 2) * d; if (a > 1) continue; c.globalAlpha = 0.35 + i * 0.09; c.fillStyle = i > 4 ? '#ffffff' : '#ffe9a8'; c.fillRect(Math.round(x + s * Math.cos(a) * 21 * d - n / 2), Math.round(y - 15 * d + Math.sin(a) * 17 * d - n / 2), n, n); } c.globalAlpha = 1;
+  },
   drawFx(c, v) {
     const F = G.FieldView, d = v.d, sq = (x, y, n, col) => { c.fillStyle = col; c.fillRect(Math.round(x - n * d / 2), Math.round(y - n * d / 2), n * d, n * d); };
     for (const f of F.fx) {
       if (f.k === 'pop') { const q = f.t / f.life, k = Math.min(1, f.t * 7), size = (f.gold ? 30 : 25) * (1.5 - 0.5 * k); c.globalAlpha = q > 0.75 ? (1 - q) * 4 : 1; F.text(c, f.n, Math.max(90, Math.min(F.w - 90, f.sx)), Math.max(22, f.sy - q * 14), size, f.gold ? '#ffd84a' : '#ffffff'); c.globalAlpha = 1; continue; }
       const p = f.t / f.life, x = v.X(f.y), y = v.Y(f.x); c.globalAlpha = p > 0.7 ? (1 - p) / 0.3 : 1;
-      if (f.k === 'num') F.text(c, f.n, Math.max(F.padL + 48, Math.min(F.w - 30, x)), Math.max(10, y - p * 18), f.big ? 20 : 14, f.col);
+      if (f.k === 'gone') { if (Math.floor(f.t * 18) % 2 === 0) { c.globalAlpha = 1; G.Art.stand(c, f.key, x, y + v.s * 4, v.d, 0, f.side, f.t < 0.12); } }
+      else if (f.k === 'num') F.text(c, f.n, Math.max(F.padL + 48, Math.min(F.w - 30, x)), Math.max(10, y - p * 18), f.big ? 20 : 14, f.col);
       else if (f.k === 'shot') { const a = v.X(f.y + (f.ty - f.y) * p), b = v.Y(f.x + (f.tx - f.x) * p); if (f.magic) { sq(a, b, 6, '#2e8fc0'); sq(a, b, 3, '#e6fdff'); } else { const g = Math.sign(v.X(f.ty) - x) || 1; c.fillStyle = f.col; c.fillRect(Math.round(a - 5 * d), Math.round(b), 10 * d, d); sq(a + g * 5 * d, b, 3, '#c8d2de'); } }
       else if (f.k === 'ring') { const R = f.r * v.s * (0.4 + 0.6 * p); for (let i = 0; i < 16; i++) sq(x + Math.cos(i * 0.3927) * R, y + Math.sin(i * 0.3927) * R * 0.8, 3, f.col); }
       else if (f.k === 'thrust') { const X2 = v.X(f.ty), Y2 = v.Y(f.tx); for (let i = 0; i <= 10; i++) sq(x + (X2 - x) * i / 10, y + (Y2 - y) * i / 10, p < 0.5 ? 3 : 2, f.col || '#fff0b8'); }

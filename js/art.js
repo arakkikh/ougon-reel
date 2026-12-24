@@ -1,34 +1,65 @@
-// 絵を描く係。画像の指定があれば画像、なければ js/figures.js のドット絵を使う
+// 絵を描く係。画像の指定があれば画像、なければ(読み込めないときも) js/figures.js などのドット絵を使う
 var G = globalThis.G || (globalThis.G = {});
 G.Art = {
-  cache: {}, images: {},
+  cache: {}, images: {}, info: {}, ver: ((document.currentScript && document.currentScript.src.match(/\?v=\w+/)) || [''])[0],
   load() {
     for (const k in DATA.art) if (DATA.art[k]) {
-      const im = new Image(); im.onload = () => { G.Art.images[k] = im; }; im.src = DATA.art[k];
+      const im = new Image(); im.onload = () => { G.Art.info[k] = G.Art.measure(im); G.Art.images[k] = im; }; im.src = DATA.art[k] + G.Art.ver;
     }
   },
+  // 画像の中で、絵のある範囲(l,r,t,b)と、足元の幅(fl,fr)を調べる
+  measure(im) {
+    const n = im.width, t = document.createElement('canvas'); t.width = n; t.height = im.height; const c = t.getContext('2d'); c.drawImage(im, 0, 0);
+    const p = c.getImageData(0, 0, n, im.height).data, o = { l: n, r: 0, t: im.height, b: 0, fl: n, fr: 0 };
+    for (let y = 0; y < im.height; y++) for (let x = 0; x < n; x++) if (p[(y * n + x) * 4 + 3] > 127) { o.l = Math.min(o.l, x); o.r = Math.max(o.r, x + 1); o.t = Math.min(o.t, y); o.b = Math.max(o.b, y + 1); if (y > im.height - 7) { o.fl = Math.min(o.fl, x); o.fr = Math.max(o.fr, x + 1); } }
+    return o;
+  },
+  mirror(s) { const t = document.createElement('canvas'); t.width = s.width; t.height = s.height; const c = t.getContext('2d'); c.translate(s.width, 0); c.scale(-1, 1); c.drawImage(s, 0, 0); return t; },
   sprite(key, f, flip) {
     f = f || 0; const id = key + f + (flip ? 'L' : ''); if (G.Art.cache[id]) return G.Art.cache[id];
-    let t = G.Figures.make(key, f);
-    if (flip) { const s = t; t = document.createElement('canvas'); t.width = s.width; t.height = s.height; const c = t.getContext('2d'); c.translate(s.width, 0); c.scale(-1, 1); c.drawImage(s, 0, 0); }
+    let t = G.Figures.make(key, f); if (flip) t = G.Art.mirror(t);
     return (G.Art.cache[id] = t);
+  },
+  // 画像があれば画像、なければドット絵。white=攻撃を受けたときの白い姿
+  pic(key, f, flip, white) {
+    const A = G.Art, im = A.images[key], id = 'pic_' + key + (im ? '' : f || 0) + (flip ? 'L' : '') + (white ? 'W' : '') + (im ? 'i' : ''); if (A.cache[id]) return A.cache[id];
+    let t = im ? (flip ? A.mirror(im) : im) : A.sprite(key, f, flip);
+    if (white) { const s = t; t = document.createElement('canvas'); t.width = s.width; t.height = s.height; const c = t.getContext('2d'); c.drawImage(s, 0, 0); c.globalCompositeOperation = 'source-in'; c.fillStyle = '#ffffff'; c.fillRect(0, 0, t.width, t.height); }
+    return (A.cache[id] = t);
   },
   // 1ドットが画面の点の整数倍になる大きさ(にじませないため)。k は画面の細かさ
   dot(want, k) { return Math.max(1, Math.round(want * k)) / k; },
+  // 仲間の画像は、敵の絵より1ドットを大きくする(絵が粗いぶん、背丈がそろう)
+  big(d) { return G.Art.dot(d * 1.4, G.dpr || 1); },
   // 中央(x,y)に、だいたい size の大きさで描く
   draw(c, key, x, y, size, k) {
     k = k || G.dpr || 1; c.imageSmoothingEnabled = false;
-    const im = G.Art.images[key], n = G.Figures.size(key), w = im ? size : n * G.Art.dot(size / n, k);
-    c.drawImage(im || G.Art.sprite(key), Math.round((x - w / 2) * k) / k, Math.round((y - w / 2) * k) / k, w, w);
+    const s = G.Art.pic(key), n = s.width, w = n * G.Art.dot(size / n, k);
+    c.drawImage(s, Math.round((x - w / 2) * k) / k, Math.round((y - w / 2) * k) / k, w, w);
   },
   // 足元(x,y)に立たせる。d は1ドットの大きさ。頭の上の位置を返す
-  stand(c, key, x, y, d, f, side) {
-    const n = G.Figures.size(key), w = n * d, k = G.dpr || 1; c.imageSmoothingEnabled = false;
-    c.fillStyle = 'rgba(12,10,20,.38)'; const sw = Math.round(n * 0.36) * d; c.fillRect(x - sw, y - d * 2, sw * 2, d * 2); c.fillRect(x - sw + d * 2, y - d * 3, sw * 2 - d * 4, d * 4);
-    c.drawImage(G.Art.images[key] || G.Art.sprite(key, f, side === 'e'), Math.round((x - w / 2) * k) / k, Math.round((y - w) * k) / k, w, w);
+  stand(c, key, x, y, d, f, side, white) {
+    const A = G.Art, k = G.dpr || 1, R = q => Math.round(q * k) / k, o = A.info[key], flip = side === 'e'; c.imageSmoothingEnabled = false; c.fillStyle = 'rgba(12,10,20,.38)';
+    if (A.images[key]) {
+      const q = A.big(d), n = A.images[key].width, mid = (o.fl + o.fr) / 2 - n / 2, sx = x + (flip ? -mid : mid) * q, sw = Math.round((o.fr - o.fl) / 2 + 1) * q, up = f === 1 ? q : 0; // 待っているときは1ドットだけ上下する
+      c.fillRect(R(sx - sw), R(y - q), sw * 2, q * 2); c.fillRect(R(sx - sw + q), R(y - q * 2), sw * 2 - q * 2, q * 4);
+      c.drawImage(A.pic(key, 0, flip, white), R(x - n * q / 2), R(y - (n - 1) * q - up), n * q, n * q); return y - (n - 1 - o.t) * q;
+    }
+    const n = G.Figures.size(key), w = n * d, sw = Math.round(n * 0.36) * d; c.fillRect(x - sw, y - d * 2, sw * 2, d * 2); c.fillRect(x - sw + d * 2, y - d * 3, sw * 2 - d * 4, d * 4);
+    c.drawImage(A.pic(key, f, flip, white), R(x - w / 2), R(y - w), w, w);
     return y - w;
   },
-  // ★2と★3の仲間は、場所の広さは同じまま、絵だけ1.25倍に見せる(css の t2)
-  html(key, size) { const n = DATA.units[key] ? G.Figures.size(key) : 32; return '<img class="ico' + (n === 40 ? ' t2' : '') + '" alt="" width="' + size + '" height="' + size + '" src="' + (DATA.art[key] || G.Art.sprite(key).toDataURL()) + '">'; },
+  // 画面の部品に入れる絵。画像は余白を切り、画面の点の整数倍に拡大してから置く
+  html(key, size) {
+    const A = G.Art, im = A.images[key], tag = (cls, src) => '<img class="ico' + cls + '" alt="" width="' + size + '" height="' + size + '" src="' + src + '">';
+    if (im) {
+      const k = Math.max(3, Math.round(G.dpr || 1)), id = 'html_' + key + size + '_' + k; if (A.cache[id]) return tag('', A.cache[id]);
+      const o = A.info[key], w = o.r - o.l, h = o.b - o.t, S = size * k, q = Math.max(1, Math.floor(S / Math.max(26, w, h))), t = document.createElement('canvas'); t.width = t.height = S; const c = t.getContext('2d'); c.imageSmoothingEnabled = false;
+      c.drawImage(im, o.l, o.t, w, h, Math.round((S - w * q) / 2), h * q > S * 0.8 ? Math.round((S - h * q) / 2) : Math.round(S * 0.94 - h * q), w * q, h * q);
+      return tag('', A.cache[id] = t.toDataURL());
+    }
+    // ★2と★3の仲間は、場所の広さは同じまま、絵だけ1.25倍に見せる(css の t2)
+    const n = DATA.units[key] ? G.Figures.size(key) : 32; return tag(n === 40 ? ' t2' : '', A.sprite(key).toDataURL());
+  },
   color(key) { return DATA.units[key] ? DATA.lines[DATA.units[key].line].color : '#e0b03a'; }
 };

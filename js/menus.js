@@ -70,7 +70,7 @@ var G = globalThis.G || (globalThis.G = {});
       const now = R.stats(u, G.run), opts = R.promoteOptions(G.run, u), n0 = G.Battle.factions(R.field(G.run));
       const card = (o, i) => {
         const id = o.id, d = DATA.units[id], f = d.faction && DATA.factions[d.faction], have = f ? ((n0.find(x => x.id === d.faction) || {}).n || 0) : 0;
-        return '<div class="pick"><div class="head">' + A.html(id, 64) + '<div><h2>' + d.name + '</h2><small><span class="st">' + stars(d) + '</span> ' + (opts.length > 2 ? '' : DATA.rows[d.row] + '・') + d.role + ' 範囲' + d.range + '</small></div></div>' + (opts.length > 2 ? compare2 : compare)(now, R.stats(Object.assign({}, u, { id }), G.run)) +
+        return '<div class="pick"><div class="head">' + A.html(id, 48) + '<div><h2>' + d.name + '</h2><small><span class="st">' + stars(d) + '</span> ' + (opts.length > 2 ? '' : DATA.rows[d.row] + '・') + d.role + ' 範囲' + d.range + '</small></div></div>' + (opts.length > 2 ? compare2 : compare)(now, R.stats(Object.assign({}, u, { id }), G.run)) +
           '<p>' + d.text + '</p><p class="new"><span class="st">特殊効果「' + DATA.traits[o.trait].name + '」</span>' + DATA.traits[o.trait].text + '</p><p class="fac">' + (f ? fac(d) + ' ' + (opts.length > 2 ? f.steps.slice(0, 1) : f.steps).map(s => s.n + '体:' + s.text).join(' / ') + '(今' + have + '体)' : fac(d)) + '</p><button class="big main" data-a="' + i + '">' + (opts.length > 1 && opts[0].id === opts[1].id ? 'これで昇格' : d.name + 'に昇格') + '</button></div>';
       };
       G.UI.modal('<div class="title"><h2>' + U(u).name + ' Lv' + u.lv + ' の昇格' + (opts.length > 1 ? '先を選ぶ' : '') + '</h2><button data-a="later">あとで決める</button></div><div class="picks n' + opts.length + '">' + opts.map(card).join('') + '</div>',
@@ -84,7 +84,7 @@ var G = globalThis.G || (globalThis.G = {});
     // 昇格の光。押すと飛ばせる
     shine(old, u, label) {
       const el = document.getElementById('shine'), d = U(u); let done = false;
-      el.innerHTML = '<div class="rays"></div><div class="who">' + A.html(old, 128) + A.html(u.id, 128) + '</div><div class="flash"></div><div class="name' + (label ? '' : ' job') + '">' + (label || '<span class="st">' + stars(d) + '</span> ' + d.name) + '</div>'; el.hidden = false; G.Audio.play('promote');
+      el.innerHTML = '<div class="rays"></div><div class="pillar"></div><div class="who">' + A.html(old, 160) + A.html(u.id, 160) + '</div><div class="flash"></div><div class="name' + (label ? '' : ' job') + '">' + (label || '<span class="st">' + stars(d) + '</span> ' + d.name) + '</div>'; el.hidden = false; G.Audio.play('promote');
       const end = () => { if (done) return; done = true; el.hidden = true; el.innerHTML = ''; G.FieldView.welcome(u); G.UI.refresh(); if (R.canPromote(u)) M.promote(u); };
       el.onclick = end; setTimeout(end, G.quick() ? 900 : 3000); el.classList.toggle('quick', G.quick());
     },
