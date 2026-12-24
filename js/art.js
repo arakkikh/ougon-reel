@@ -4,7 +4,8 @@ G.Art = {
   cache: {}, images: {}, info: {}, ver: ((document.currentScript && document.currentScript.src.match(/\?v=\w+/)) || [''])[0],
   load() {
     for (const k in DATA.art) if (DATA.art[k]) {
-      const im = new Image(); im.onload = () => { G.Art.info[k] = G.Art.measure(im); G.Art.images[k] = im; }; im.src = DATA.art[k] + G.Art.ver;
+      const im = new Image(); im.onload = () => { G.Art.info[k] = G.Art.measure(im); G.Art.images[k] = im; document.querySelectorAll('img.ico[data-k="' + k + '"]').forEach(e => { e.outerHTML = G.Art.html(k, +e.getAttribute('width')); }); }; // 先に出ていた古い絵も入れ替える
+      im.src = DATA.art[k] + G.Art.ver;
     }
   },
   // 画像の中で、絵のある範囲(l,r,t,b)と、足元の幅(fl,fr)を調べる
@@ -12,6 +13,7 @@ G.Art = {
     const n = im.width, t = document.createElement('canvas'); t.width = n; t.height = im.height; const c = t.getContext('2d'); c.drawImage(im, 0, 0);
     const p = c.getImageData(0, 0, n, im.height).data, o = { l: n, r: 0, t: im.height, b: 0, fl: n, fr: 0 };
     for (let y = 0; y < im.height; y++) for (let x = 0; x < n; x++) if (p[(y * n + x) * 4 + 3] > 127) { o.l = Math.min(o.l, x); o.r = Math.max(o.r, x + 1); o.t = Math.min(o.t, y); o.b = Math.max(o.b, y + 1); if (y > im.height - 7) { o.fl = Math.min(o.fl, x); o.fr = Math.max(o.fr, x + 1); } }
+    if (o.fr <= o.fl) { o.fl = o.l + 4; o.fr = o.r - 4; } // 浮いている敵は、体の幅で影を付ける
     return o;
   },
   mirror(s) { const t = document.createElement('canvas'); t.width = s.width; t.height = s.height; const c = t.getContext('2d'); c.translate(s.width, 0); c.scale(-1, 1); c.drawImage(s, 0, 0); return t; },
@@ -29,7 +31,7 @@ G.Art = {
   },
   // 1ドットが画面の点の整数倍になる大きさ(にじませないため)。k は画面の細かさ
   dot(want, k) { return Math.max(1, Math.round(want * k)) / k; },
-  // 仲間の画像は、敵の絵より1ドットを大きくする(絵が粗いぶん、背丈がそろう)
+  // 画像は、js の絵より1ドットを大きくする(絵が粗いぶん、背丈がそろう)
   big(d) { return G.Art.dot(d * 1.4, G.dpr || 1); },
   // 中央(x,y)に、だいたい size の大きさで描く
   draw(c, key, x, y, size, k) {
@@ -51,12 +53,15 @@ G.Art = {
   },
   // 画面の部品に入れる絵。画像は余白を切り、画面の点の整数倍に拡大してから置く
   html(key, size) {
-    const A = G.Art, im = A.images[key], tag = (cls, src) => '<img class="ico' + cls + '" alt="" width="' + size + '" height="' + size + '" src="' + src + '">';
+    const A = G.Art, im = A.images[key], tag = (cls, src, grow) => '<img class="ico' + cls + '" data-k="' + key + '"' + (grow ? ' style="transform:scale(' + grow + ');transform-origin:50% 90%"' : '') + ' alt="" width="' + size + '" height="' + size + '" src="' + src + '">';
     if (im) {
-      const k = Math.max(3, Math.round(G.dpr || 1)), id = 'html_' + key + size + '_' + k; if (A.cache[id]) return tag('', A.cache[id]);
-      const o = A.info[key], w = o.r - o.l, h = o.b - o.t, S = size * k, q = Math.max(1, Math.floor(S / Math.max(26, w, h))), t = document.createElement('canvas'); t.width = t.height = S; const c = t.getContext('2d'); c.imageSmoothingEnabled = false;
-      c.drawImage(im, o.l, o.t, w, h, Math.round((S - w * q) / 2), h * q > S * 0.8 ? Math.round((S - h * q) / 2) : Math.round(S * 0.94 - h * q), w * q, h * q);
-      return tag('', A.cache[id] = t.toDataURL());
+      const k = Math.max(3, Math.round(G.dpr || 1)), id = 'html_' + key + size + '_' + k; if (A.cache[id]) return tag('', ...A.cache[id]);
+      const o = A.info[key], w = o.r - o.l, h = o.b - o.t, m = Math.max(w, h), small = im.width <= 20; let S = size * k, q = Math.max(1, Math.floor(S / (small ? Math.max(m, size < 24 ? 0 : 16.5) : Math.max(26, m)))), grow = 0;
+      // 大きな敵は、1ドットを1段大きくして少しはみ出させる(小さな敵より小さく見えないように)
+      if (q === 1 && m * 2 <= S * 1.3) { q = 2; if (m * 2 > S) { grow = m * 2 / S; S = m * 2; } }
+      const t = document.createElement('canvas'); t.width = t.height = S; const c = t.getContext('2d'); c.imageSmoothingEnabled = false;
+      c.drawImage(im, o.l, o.t, w, h, Math.round((S - w * q) / 2), small || h * q > S * 0.8 ? Math.round((S - h * q) / 2) : Math.round(S * 0.94 - h * q), w * q, h * q);
+      return tag('', ...(A.cache[id] = [t.toDataURL(), grow]));
     }
     // ★2と★3の仲間は、場所の広さは同じまま、絵だけ1.25倍に見せる(css の t2)
     const n = DATA.units[key] ? G.Figures.size(key) : 32; return tag(n === 40 ? ' t2' : '', A.sprite(key).toDataURL());

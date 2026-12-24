@@ -1,5 +1,5 @@
 // 絵の差し替え。images フォルダの画像を使う。読み込めないとき、または null のときは js/figures*.js と js/heroes*.js の絵を使う。
-// 仲間の画像は 48×48 の透過PNG(足の裏は下から2マス目、体は横の真ん中)。作り方は tools/pixellab/ を参照。
+// 仲間と敵の画像は右向きの透過PNG(48×48、強敵とボスは64×64。足の裏は下から2マス目、体は横の真ん中)。道具などは20×20、刻印は16×16。作り方は tools/pixellab/ を参照。
 // ここに書いた画像は、オフライン用にも自動で保存される(sw.js がこのファイルを読む)
 var DATA = globalThis.DATA || (globalThis.DATA = {});
 DATA.art = {
@@ -24,8 +24,45 @@ DATA.art = {
   sy_kihei: 'images/icons/kihei.png',
   sy_kettou: 'images/icons/kettou.png',
   sy_wild: 'images/icons/wild.png',
-  // 敵
-  goblin: null, wolf: null, orc: null, thief: null, slinger: null, shaman: null, sapling: null, boar: null, treant: null,
-  // ライフの印
-  life: null
+  // 敵35種とペット2種
+  bandit: 'images/foes/bandit.png', bat: 'images/foes/bat.png', beetle: 'images/foes/beetle.png', boar: 'images/foes/boar.png',
+  colossus: 'images/foes/colossus.png', cursed: 'images/foes/cursed.png', dragon: 'images/foes/dragon.png', gargoyle: 'images/foes/gargoyle.png',
+  ghost: 'images/foes/ghost.png', goblin: 'images/foes/goblin.png', hound: 'images/foes/hound.png', imp: 'images/foes/imp.png',
+  magma: 'images/foes/magma.png', minotaur: 'images/foes/minotaur.png', ogre: 'images/foes/ogre.png', orc: 'images/foes/orc.png',
+  pet_ferret: 'images/foes/pet_ferret.png', pet_lion: 'images/foes/pet_lion.png', rift: 'images/foes/rift.png', riftlord: 'images/foes/riftlord.png',
+  sandking: 'images/foes/sandking.png', sapling: 'images/foes/sapling.png', scorpion: 'images/foes/scorpion.png', shade: 'images/foes/shade.png',
+  shaman: 'images/foes/shaman.png', skeleton: 'images/foes/skeleton.png', slinger: 'images/foes/slinger.png', spider: 'images/foes/spider.png',
+  spiderling: 'images/foes/spiderling.png', statue: 'images/foes/statue.png', thief: 'images/foes/thief.png', treant: 'images/foes/treant.png',
+  troll: 'images/foes/troll.png', voidking: 'images/foes/voidking.png', vulture: 'images/foes/vulture.png', watcher: 'images/foes/watcher.png',
+  wolf: 'images/foes/wolf.png',
+  // 道具(i_)、宝具(gr_)、コア(core_)、願い石(w_)、刻印(mk_)、そのほかの印
+  core_axe: 'images/items/core_axe.png', core_bell: 'images/items/core_bell.png', core_boots: 'images/items/core_boots.png', core_chalice: 'images/items/core_chalice.png',
+  core_dice: 'images/items/core_dice.png', core_drum: 'images/items/core_drum.png', core_forge: 'images/items/core_forge.png', core_hoof: 'images/items/core_hoof.png',
+  core_hunt: 'images/items/core_hunt.png', core_hunter: 'images/items/core_hunter.png', core_laugh: 'images/items/core_laugh.png', core_leaf: 'images/items/core_leaf.png',
+  core_mentor: 'images/items/core_mentor.png', core_oil: 'images/items/core_oil.png', core_sage: 'images/items/core_sage.png', core_satchel: 'images/items/core_satchel.png',
+  core_scope: 'images/items/core_scope.png', core_shell: 'images/items/core_shell.png', core_stamp: 'images/items/core_stamp.png', core_sword: 'images/items/core_sword.png',
+  core_thorn: 'images/items/core_thorn.png', core_twin: 'images/items/core_twin.png', core_vault: 'images/items/core_vault.png', core_wall: 'images/items/core_wall.png',
+  crown: 'images/items/crown.png', drop: 'images/items/drop.png', gem: 'images/items/gem.png', gr_aegis: 'images/items/gr_aegis.png',
+  gr_amulet: 'images/items/gr_amulet.png', gr_bag: 'images/items/gr_bag.png', gr_buckler: 'images/items/gr_buckler.png', gr_chisel: 'images/items/gr_chisel.png',
+  gr_coat: 'images/items/gr_coat.png', gr_crown: 'images/items/gr_crown.png', gr_fang: 'images/items/gr_fang.png', gr_fist: 'images/items/gr_fist.png',
+  gr_hammer: 'images/items/gr_hammer.png', gr_heart: 'images/items/gr_heart.png', gr_herb: 'images/items/gr_herb.png', gr_horn: 'images/items/gr_horn.png',
+  gr_lens: 'images/items/gr_lens.png', gr_piggy: 'images/items/gr_piggy.png', gr_plume: 'images/items/gr_plume.png', gr_ring: 'images/items/gr_ring.png',
+  gr_sandal: 'images/items/gr_sandal.png', gr_sigil: 'images/items/gr_sigil.png', gr_spike: 'images/items/gr_spike.png', gr_star: 'images/items/gr_star.png',
+  gr_storm: 'images/items/gr_storm.png', gr_string: 'images/items/gr_string.png', gr_tower: 'images/items/gr_tower.png', gr_venom: 'images/items/gr_venom.png',
+  gr_wedge: 'images/items/gr_wedge.png', i_banner: 'images/items/i_banner.png', i_barrel: 'images/items/i_barrel.png', i_blue: 'images/items/i_blue.png',
+  i_book: 'images/items/i_book.png', i_card: 'images/items/i_card.png', i_coin: 'images/items/i_coin.png', i_feast: 'images/items/i_feast.png',
+  i_gear: 'images/items/i_gear.png', i_green: 'images/items/i_green.png', i_hammer: 'images/items/i_hammer.png', i_horn: 'images/items/i_horn.png',
+  i_mirror: 'images/items/i_mirror.png', i_oil: 'images/items/i_oil.png', i_plate: 'images/items/i_plate.png', i_red: 'images/items/i_red.png',
+  i_scroll: 'images/items/i_scroll.png', i_seal: 'images/items/i_seal.png', i_stone: 'images/items/i_stone.png', i_tome: 'images/items/i_tome.png',
+  i_trap: 'images/items/i_trap.png', life: 'images/items/life.png', mk_jester_normal: 'images/items/mk_jester_normal.png', mk_kettou_adv: 'images/items/mk_kettou_adv.png',
+  mk_kettou_legend: 'images/items/mk_kettou_legend.png', mk_kettou_myth: 'images/items/mk_kettou_myth.png', mk_kettou_normal: 'images/items/mk_kettou_normal.png', mk_kettou_rare: 'images/items/mk_kettou_rare.png',
+  mk_kihei_adv: 'images/items/mk_kihei_adv.png', mk_kihei_legend: 'images/items/mk_kihei_legend.png', mk_kihei_myth: 'images/items/mk_kihei_myth.png', mk_kihei_normal: 'images/items/mk_kihei_normal.png',
+  mk_kihei_rare: 'images/items/mk_kihei_rare.png', mk_mahou_adv: 'images/items/mk_mahou_adv.png', mk_mahou_legend: 'images/items/mk_mahou_legend.png', mk_mahou_myth: 'images/items/mk_mahou_myth.png',
+  mk_mahou_normal: 'images/items/mk_mahou_normal.png', mk_mahou_rare: 'images/items/mk_mahou_rare.png', mk_senshi_adv: 'images/items/mk_senshi_adv.png', mk_senshi_legend: 'images/items/mk_senshi_legend.png',
+  mk_senshi_myth: 'images/items/mk_senshi_myth.png', mk_senshi_normal: 'images/items/mk_senshi_normal.png', mk_senshi_rare: 'images/items/mk_senshi_rare.png', mk_yari_adv: 'images/items/mk_yari_adv.png',
+  mk_yari_legend: 'images/items/mk_yari_legend.png', mk_yari_myth: 'images/items/mk_yari_myth.png', mk_yari_normal: 'images/items/mk_yari_normal.png', mk_yari_rare: 'images/items/mk_yari_rare.png',
+  mk_yumi_adv: 'images/items/mk_yumi_adv.png', mk_yumi_legend: 'images/items/mk_yumi_legend.png', mk_yumi_myth: 'images/items/mk_yumi_myth.png', mk_yumi_normal: 'images/items/mk_yumi_normal.png',
+  mk_yumi_rare: 'images/items/mk_yumi_rare.png', w_eclipse: 'images/items/w_eclipse.png', w_galaxy: 'images/items/w_galaxy.png', w_gamble: 'images/items/w_gamble.png',
+  w_kin: 'images/items/w_kin.png', w_master: 'images/items/w_master.png', w_omen: 'images/items/w_omen.png', w_origin: 'images/items/w_origin.png',
+  w_rift: 'images/items/w_rift.png', w_shrine: 'images/items/w_shrine.png', w_trio: 'images/items/w_trio.png', w_twin: 'images/items/w_twin.png'
 };
