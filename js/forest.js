@@ -1,4 +1,5 @@
 // 6ステージの背景。空、遠くの景色、手前の地面、左右の飾りを、1ドットずつ描く。
+// 景色は左端から右端まで続く(e=景色の始まり)
 // w,h=絵の広さ(ドット) / X,Y=戦場の座標をドットの位置に直す式 / id=ステージ(js/fieldview.js の scenery から呼ばれる)
 var G = globalThis.G || (globalThis.G = {});
 G.Forest = {
@@ -18,7 +19,7 @@ G.Forest = {
     const spike = (x, base, half, H, col, down) => { for (let i = 0; i <= H; i++) { const q = Math.max(0, Math.round(half * i / H)), y = down ? base + H - i : base - H + i; px(x - q - 1, y, q * 2 + 3, 1, col[0]); if (i < 2) continue; px(x - q, y, q * 2 + 1, 1, col[2]); px(x - q, y, Math.ceil(q * 0.6), 1, col[1]); px(x + Math.ceil(q * 0.45), y, q - Math.ceil(q * 0.45) + 1, 1, col[3]); } };
     // 四角い石。col=[縁, 明るい, 普通, 暗い]
     const slab = (x, y, a, b, col) => { px(x - 1, y - 1, a + 2, b + 2, col[0]); px(x, y, a, b, col[2]); px(x, y, a, 1, col[1]); px(x, y, 1, b, col[1]); px(x + a - Math.max(1, a * 0.25), y + 1, Math.max(1, a * 0.25), b - 1, col[3]); };
-    const hz = Math.round(Y(10)), e = Math.round(X(124.5)), W = w - e, sx = Math.round(e + W * 0.57), sy = Math.round(hz * 0.5), R = Math.round(hz * 0.4);
+    const hz = Math.round(Y(10)), e = 0, W = w, sx = Math.round(e + W * 0.57), sy = Math.round(hz * 0.5), R = Math.round(hz * 0.4);
     // 空。境目は市松もようでなじませる
     const bh = hz / K.sky.length; K.sky.forEach((col, i) => { px(0, i * bh, w, bh + 1, col); if (i) for (let x = 0; x < w; x += 2) { px(x, i * bh - 1, 1, 1, col); px(x + 1, i * bh, 1, 1, K.sky[i - 1]); } });
     const sun = cols => { for (let i = 0; i < 16; i++) { const a = i * 0.3927; for (let k = R + 4; k < R + (i % 2 ? 9 : 14); k++) px(sx + Math.cos(a) * k, sy + Math.sin(a) * k, 1, 1, cols[0]); } disc(sx, sy, R + 2, cols[0]); disc(sx, sy, R, cols[1]); disc(sx - 1, sy - 1, R - 3, cols[2]); disc(sx - 3, sy - 3, Math.round(R * 0.45), cols[3]); };
@@ -31,10 +32,6 @@ G.Forest = {
     for (let y = hz + 5, k = 0; y < h; k++) { const t = 7 + k * 4; if (k % 2) px(0, y, w, t, g2); for (let x = 0; x < w; x += 2) px(x, y - 1, 1, 1, k % 2 ? g2 : g1); y += t; }
     for (let i = 0; i < w * h / 190; i++) { const x = r.next() * w, y = hz + 7 + r.next() * (h - hz - 7), f = r.next() < 0.16 && r.pick(K.dot); G.Forest[id + 'Bit'](px, x, y, K.tuft, f, i); }
     G.Forest[id + 'Side']({ px, disc, spike, slab, hz, e, w, h });
-    // 城壁と門
-    px(0, 0, e, h, '#8b8d99'); for (let y = 0, k = 0; y < h; y += 7, k++) { px(0, y, e, 1, '#5f606e'); for (let x = (k % 2) * 7; x < e; x += 14) { px(x, y, 1, 7, '#5f606e'); px(x + 1, y + 1, Math.min(12, e - x - 1), 1, '#b2b4c0'); } }
-    px(e, 0, 1, h, '#24202c'); px(e + 1, hz + 5, 3, h, 'rgba(20,20,30,.35)');
-    const g0 = Y(19), gb = Y(37), a = X(136); px(a - 4, g0 - 5, e + 4 - a, gb - g0 + 10, '#3f404c'); px(a - 2, g0 - 3, e + 2 - a, gb - g0 + 6, '#6d6e7c'); px(a, g0, e - a, gb - g0, '#6d4526'); for (let y = g0; y < gb; y += 6) px(a, y, e - a, 1, '#4a2d1a'); px(e - 7, g0, 2, gb - g0, '#f2b632');
   },
   // 地面の小さな飾り。f=花や光の粒の色(出ないときもある)
   grass(px, x, y, t, f, mid) { px(x, y, 1, 2, t[0]); px(x + 2, y, 1, 2, t[0]); px(x + 1, y - 1, 1, 2, t[1]); if (f) { px(x + 5, y, 3, 1, f); px(x + 6, y - 1, 1, 3, f); px(x + 6, y, 1, 1, mid); } },

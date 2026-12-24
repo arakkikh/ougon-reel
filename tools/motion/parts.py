@@ -118,7 +118,7 @@ def compose(layers,rim=None,under=(),over=()):
     return f
 TABLE={}
 def strip(key,kind,frames,W,Hh,ox,oy):
-    # 5枚を横に並べて保存。ox,oy=元の絵の左上が、広げた枠のどこに来るか
+    # コマを横に並べて保存。ox,oy=元の絵の左上が、広げた枠のどこに来るか
     name=key if kind=='atk' else key+'_'+kind; out={}
     for i,f in enumerate(frames):
         for (x,y),v in f.items():

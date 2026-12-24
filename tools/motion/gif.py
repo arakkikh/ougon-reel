@@ -20,7 +20,7 @@ def lzw(ix):
     if bits: buf.append(out&255)
     return bytes(buf)
 def gif(path,frames,W,Hh,Z,bg=(131,165,108),time=TIME):
-    pal={bg:0}; ims=[]
+    pal={bg:0}; tab=[bg]; ims=[]
     for f in frames:
         rows=[]
         for y in range(Hh):
@@ -29,11 +29,13 @@ def gif(path,frames,W,Hh,Z,bg=(131,165,108),time=TIME):
                 v=f.get((x,y)); c=bg
                 if v: a=v[3]/255; c=tuple(round((v[i]*a+bg[i]*(1-a))/4)*4 if a<1 else v[i] for i in range(3))
                 c=tuple(min(255,q) for q in c)
-                if c not in pal: pal[c]=len(pal) if len(pal)<256 else min(pal.values(),key=lambda i: sum((list(pal)[i][j]-c[j])**2 for j in range(3)))
+                if c not in pal:
+                    if len(tab)<256: pal[c]=len(tab); tab.append(c)
+                    else: pal[c]=min(range(256),key=lambda i: sum((tab[i][j]-c[j])**2 for j in range(3))) # 色が多すぎるときは、いちばん近い色
                 r+=bytes([pal[c]])*Z
             rows.append(bytes(r)*Z)
         ims.append(b''.join(rows))
-    tb=b''.join(bytes(c) for c in [k for k,_ in sorted(((k,i) for k,i in pal.items()),key=lambda q:q[1])][:256]).ljust(768,b'\0')
+    tb=b''.join(bytes(c) for c in tab).ljust(768,b'\0')
     o=b'GIF89a'+struct.pack('<HHBBB',W*Z,Hh*Z,0xf7,0,0)+tb+b'\x21\xff\x0bNETSCAPE2.0\x03\x01\0\0\0'
     for i,im in enumerate(ims):
         d=lzw(im); o+=b'\x21\xf9\x04\x04'+struct.pack('<H',time[i%len(time)])+b'\0\0'+b'\x2c'+struct.pack('<HHHHB',0,0,W*Z,Hh*Z,0)+b'\x08'+b''.join(bytes([len(d[j:j+255])])+d[j:j+255] for j in range(0,len(d),255))+b'\0'
@@ -56,7 +58,14 @@ def sheet(path,names,cols=4,Z=3): # 何人かを1枚に並べる
         f=frames(n,base(n) if n[:4]!='pet_' else os.path.join(ROOT,'images','foes' if n[:4]=='pet_' else 'units',n+'.png'),104,80,28,26)
         for i in range(6): al[i].update(move(f[i],k%cols*92-8,k//cols*66-14))
     gif(path,al,cols*92,(len(names)+cols-1)//cols*66,Z)
-if __name__=='__main__' and len(sys.argv)>2: sheet(sys.argv[1],sys.argv[2:]) # gif.py 保存先.gif 名前…
+def walks(path,names,cols=6,Z=3): # 歩きの4コマをくり返す
+    al=[{} for _ in range(4)]; big=lambda n: 'images/motion/'+n+'_walk.png'
+    for k,n in enumerate(names):
+        p=load_a(os.path.join(ROOT,big(n))); L=max(x for x,_ in p)>=416; w,h,cw,ch,dx,dy=(176,92,72,72,54,20) if L else (104,80,52,46,26,28)
+        for i in range(4): al[i].update({(x-i*w-dx+k%cols*cw,y-dy+k//cols*ch):v for (x,y),v in p.items() if i*w+dx<=x<i*w+dx+cw and dy<=y<dy+ch})
+    gif(path,al,cols*cw,(len(names)+cols-1)//cols*ch,Z,time=[13]*4)
+if __name__=='__main__' and len(sys.argv)>3 and sys.argv[2]=='walk': walks(sys.argv[1],sys.argv[3:]) # gif.py 保存先.gif walk 名前…
+elif __name__=='__main__' and len(sys.argv)>2: sheet(sys.argv[1],sys.argv[2:]) # gif.py 保存先.gif 名前…
 elif __name__=='__main__':
     out=sys.argv[1]; U=lambda n: os.path.join(ROOT,'images','units',n+'.png'); T=os.path.join(ROOT,'images','foes','treant.png'); A=[]
     for n,s in (('kishi','kishi'),('longbow','longbow'),('bishop','bishop'),('bishop_heal','bishop'),('heavycav','heavycav')): A.append((n,frames(n,U(s),104,80,28,26),104,80))

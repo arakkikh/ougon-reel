@@ -1,10 +1,10 @@
 // 攻撃の動き。次の攻撃までの残り時間を見て早めに構え、ダメージが決まった瞬間に「攻撃」の絵を合わせる(見た目だけで、計算には触れない)
-// 絵は1枚に5コマ: 0=構え 1=溜め 2=攻撃 3=振り切り 4=戻り。作り方は tools/motion/
+// 絵は1枚に5コマ: 0=構え 1=溜め 2=攻撃 3=振り切り 4=戻り(歩きの walk は4コマのくり返し)。作り方は tools/motion/
 var G = globalThis.G || (globalThis.G = {});
 G.Motion = {
-  sheets: {}, white: {}, on: {}, tm: {}, came: {}, KINDS: ['atk', 'heal', 'big', 'call', 'guard', 'song', 'in', 'out'],
+  sheets: {}, white: {}, on: {}, tm: {}, came: {}, feet: {}, KINDS: ['atk', 'heal', 'big', 'call', 'guard', 'song', 'in', 'out', 'walk'],
   load() { for (const k in DATA.motion) for (const n of G.Motion.KINDS) if (DATA.motion[k][n]) { const im = new Image(); im.onload = () => { G.Motion.sheets[k + n] = im; }; im.src = DATA.motion[k][n] + G.Art.ver; } },
-  reset() { G.Motion.on = {}; G.Motion.tm = {}; G.Motion.came = {}; },
+  reset() { G.Motion.on = {}; G.Motion.tm = {}; G.Motion.came = {}; G.Motion.feet = {}; },
   has(o, n) { return !!G.Motion.sheets[o.key + n] && !!G.Art.images[o.key]; },
   speed(o) { return (o.haste > 0 ? 1.35 : 1) * (o.slow > 0 ? 0.6 : 1); },
   // 次の攻撃が大技か(何回目に出るかは決まっている)
@@ -32,6 +32,12 @@ G.Motion = {
   update(dt) { const M = G.Motion, F = G.FieldView; if (F.battle) M.watch(F.battle); for (const k in M.on) { const q = M.on[k]; if (q.n === 'in' && !q.hit && q.t / q.L > M.IN[1]) { q.hit = true; F.shake = Math.max(F.shake, 0.3); } } for (const k in M.on) { const q = M.on[k]; if (!q.fresh && (q.t += dt) >= q.L) delete M.on[k]; } },
   // 大技が当たったとき: 軽い揺れと土煙
   quake(e) { const F = G.FieldView; F.shake = Math.max(F.shake, 0.3); for (let i = 0; i < (G.Shots.few() ? 5 : 10); i++) { const a = i * 0.63; F.fx.push({ k: 'puff', x: e.x + 3, y: e.y, vx: Math.sin(a) * 7, vy: Math.cos(a) * 26, t: 0, life: 0.45, col: i % 2 ? '#d8c8a0' : '#b8a47c' }); } },
+  // 歩きの絵。実際に進んだ長さに合わせて足を出すので、速い者は速く、遅い者はゆっくり歩く
+  walk(o) {
+    const M = G.Motion, F = G.FieldView; if (!M.has(o, 'walk')) return null; const z = M.feet[o.id] || (M.feet[o.id] = { y: o.y, x: o.x, d: o.id * 0.37, at: -9 }), gone = Math.hypot(o.y - z.y, o.x - z.x); z.y = o.y; z.x = o.x;
+    if (gone > 0.02 && gone < 6) { z.d += Math.min(gone / (o.size > 14 ? 9 : 6.5), Math.min(0.1, F.clock - z.at) * 3.4 / Math.min(2, F.speed || 1)); z.at = F.clock; } // 速すぎてちらつかないように上限をつける
+    return F.clock - z.at < 0.12 && !(o.stun > 0) ? { n: 'walk', i: Math.floor(z.d * 4) % 4 } : null;
+  },
   // 今どの絵を見せるか。{ n, i } か null(いつもの絵)
   pose(o, b) {
     const M = G.Motion, q = M.on[o.id]; if (!DATA.motion[o.key] || o.hp <= 0) return null;

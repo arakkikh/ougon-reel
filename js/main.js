@@ -57,7 +57,7 @@
     $('lives').innerHTML = Array.from({ length: G.Run.maxLives(r) }, (_, i) => '<span class="' + (i < r.lives ? '' : 'off') + '">' + G.Art.html('life', 16) + '</span>').join('');
     $('gold').innerHTML = r.gold + '<small>G</small><span class="gem drop">' + G.Art.html('drop', 16) + r.drops + '</span>';
     const done = r.wish.filter(q => q.state === 'done').length; $('wish').hidden = !!F.battle || !r.wish.length; $('wish').className = done ? 'hot' : ''; $('wish').textContent = done ? '願い石 ' + done : '願い石';
-    // 持っているコアは、誰も通らない城壁の上に並べる(戦闘中も同じ場所)
+    // 持っているコアは、誰も通らない左上の空に並べる(戦闘中も同じ場所)
     const cn = r.cores.length > 9 ? 8 : 9; $('cores').hidden = !r.cores.length; $('cores').innerHTML = r.cores.slice(0, cn).map(id => G.Art.html('core_' + id, 18)).join('') + (r.cores.length > cn ? '<small>+' + (r.cores.length - cn) + '</small>' : '');
     const sum = {}; for (const g of w.groups) sum[g[0]] = (sum[g[0]] || 0) + g[1];
     $('fore').className = w.type;
@@ -187,7 +187,7 @@
     const lost = before - G.run.lives, crew = F.crew.concat(b.list.filter(o => o.side === 'u' && o.uid && !F.crew.includes(o))).sort((x, y) => y.dealt - x.dealt), best = crew[0]; // 倒れた仲間も数える
     const ids = crew.filter(o => DATA.units[o.key]).map(o => o.key); if (best && best.dealt && ids[0] !== best.key) ids.unshift(best.key); const team = ids.slice(0, 7), last = G.Run.last(G.run);
     const rows = '<div class="rows"><div><span>到達ウェーブ</span><b>' + res.wave + (last > 0 && last < 1000 ? '/' + last : '') + '</b></div><div><span>倒した敵</span><b>' + b.kills + '/' + b.total + '</b></div>' +
-      (b.passed ? '<div><span>城門を抜けた敵</span><b class="down">' + b.passed + '体</b></div>' : '') +
+      (b.passed ? '<div><span>守りを抜けた敵</span><b class="down">' + b.passed + '体</b></div>' : '') +
       (!res.over && lost > 0 ? '<div><span>ライフ</span><b class="down">' + before + ' → ' + G.run.lives + '</b></div>' : '') +
       (best && best.dealt ? '<div class="hero"><span>一番の活躍</span><b>' + G.Art.html(best.key, 24) + (DATA.units[best.key] || DATA.pets[best.key]).name + '</b></div>' : '') +
       (!res.over ? '<div><span>報酬' + (res.win ? '' : '(全滅のため' + half + '%)') + '</span><b class="up">+' + (res.gold + res.bonus) + 'G</b></div>' : '') +

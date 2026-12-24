@@ -1,4 +1,4 @@
-// 戦場の見た目と、ドラッグでの配置(横画面。左が城門、右から敵が来る)
+// 戦場の見た目と、ドラッグでの配置(横画面。左が守る線、右から敵が来る)
 var G = globalThis.G || (globalThis.G = {});
 G.FieldView = {
   BENCH: 52, padL: 0, padR: 0, padB: 0, fx: [], shake: 0, clock: 0, drag: null, hidden: new Set(), battle: null, lunge: {}, hurt: {},
@@ -140,11 +140,17 @@ G.FieldView = {
     const F = G.FieldView, d = G.Art.big(v.d), H = F.battle ? F.h : v.h, id = [F.w, H, v.s, d, F.padL, F.stageId()].join();
     if (F.bgId !== id) { F.bg = document.createElement('canvas'); F.bg.width = Math.ceil(F.w / d); F.bg.height = Math.ceil(H / d); F.bgId = id; G.Forest.paint(F.bg.getContext('2d'), F.bg.width, F.bg.height, y => Math.round(v.X(y) / d), x => Math.round(v.Y(x) / d), F.stageId()); }
     c.imageSmoothingEnabled = false; c.drawImage(F.bg, 0, 0, F.bg.width * d, F.bg.height * d);
-    // 城門のかがり火(ドットの炎)
-    const k = Math.floor(F.clock * 8);
-    for (const q of [14.5, 41.5]) {
-      const x = v.X(124), y = v.Y(q); c.globalAlpha = 0.16 + (k % 2) * 0.04; c.fillStyle = '#ffb84d'; for (const [w, h] of [[22, 10], [18, 16], [10, 22]]) c.fillRect(x - w * d / 2, y - h * d / 2, w * d, h * d); c.globalAlpha = 1;
-      c.fillStyle = '#5c3b2a'; c.fillRect(x - d, y, 2 * d, 6 * d); c.fillStyle = '#ff8a2e'; c.fillRect(x - 2 * d, y - 3 * d, 4 * d, 4 * d); c.fillRect(x - d + (k % 3 - 1) * d, y - 5 * d, 2 * d, 2 * d); c.fillStyle = '#ffe27a'; c.fillRect(x - d, y - 2 * d, 2 * d, 3 * d);
+    F.fires(c, v, d);
+  },
+  // 守る線に立てた、2本のかがり火。奥は短く、手前は長くして奥行きをつける。洞窟と異空間は青い火
+  fires(c, v, d) {
+    const F = G.FieldView, k = Math.floor(F.clock * 8), cold = /cave|void/.test(F.stageId()), col = cold ? ['#5fd0ff', '#3a8fe0', '#d8fbff'] : ['#ffb84d', '#ff8a2e', '#ffe27a'];
+    for (const [q, H, i] of [[14.5, 9, 0], [41.5, 13, 1]]) {
+      const x = Math.round(v.X(125) / d) * d, y = Math.round(v.Y(q) / d) * d, px = (a, b, w, h, col) => { c.fillStyle = col; c.fillRect(x + a * d, y + b * d, w * d, h * d); }, t = -H, n = (k + i) % 3 - 1;
+      px(-5, -1, 11, 3, 'rgba(20,12,28,.35)'); px(-3, -2, 7, 3, '#1d1320'); px(-2, -2, 5, 2, '#8a8796'); px(-2, -2, 5, 1, '#b9b6c4');
+      px(-1, t, 3, H - 2, '#1d1320'); px(0, t, 1, H - 2, '#8a5a36'); px(-3, t - 2, 7, 3, '#1d1320'); px(-2, t - 2, 5, 2, '#7a4a2a'); px(-2, t - 2, 5, 1, '#a86c3c');
+      c.globalAlpha = 0.14 + (k % 2) * 0.04; for (const [w, h] of [[21, 9], [17, 15], [9, 21]]) px(-(w - 1) / 2, t - 5 - (h - 1) / 2, w, h, col[0]); c.globalAlpha = 1;
+      px(-2, t - 5, 5, 3, col[1]); px(-1 + (n > 0), t - 7, 3, 2, col[1]); px(n, t - 9, 1, 2, col[1]); px(-1, t - 4, 3, 2, col[2]); px(0, t - 5, 1, 1, col[2]);
     }
   },
   text(c, s, x, y, size, col, align) { c.font = size + 'px ' + G.FieldView.FONT; c.textAlign = align || 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = 3; c.strokeStyle = '#1d1320'; c.strokeText(s, x, y); c.fillStyle = col; c.fillText(s, x, y); },
@@ -244,11 +250,11 @@ G.FieldView = {
   drawBattle(c, v, alpha) {
     const F = G.FieldView, b = F.battle, bars = [], fo = b.list.find(o => o.id === F.focus); if (fo) F.rangeRing(c, v, v.X(fo.y), v.Y(fo.x), fo.range); G.Motion.warn(c, v, b); F.drawFx(c, v, true);
     for (const o of G.Shots.shown(b).slice().sort((p, q) => p.x - q.x)) {
-      const po = G.Motion.pose(o, b), l = po ? null : F.lunge[o.id], seen = o.py !== undefined, wy = (seen ? o.py + (o.y - o.py) * alpha : o.y) + (l ? l.dy : 0), wx = seen ? o.px + (o.x - o.px) * alpha : o.x;
+      const act = G.Motion.pose(o, b), l = act ? null : F.lunge[o.id], step = G.Motion.walk(o), po = act || (l ? null : step), seen = o.py !== undefined, wy = (seen ? o.py + (o.y - o.py) * alpha : o.y) + (l ? l.dy : 0), wx = seen ? o.px + (o.x - o.px) * alpha : o.x;
       const x = v.X(wy) + G.Motion.shiver(po) * v.d, y = v.Y(wx) + v.s * 4, move = seen && Math.abs(o.y - o.py) + Math.abs(o.x - o.px) > 0.05;
       const f = l ? 2 : Math.floor(F.clock * (move ? 7 : 2) + o.id * 0.5) % 2, n = G.Figures.size(o.key);
       if (o.shield > 0) { c.fillStyle = 'rgba(127,196,255,.75)'; const w = 13 * v.d; c.fillRect(x - w, y - v.d * 2, w * 2, v.d * 4); }
-      const D = o.tiny > 0 ? v.d * 0.62 : v.d, ready = G.Shots.ready(o, b); G.Shots.under(c, o, x, y, ready); const top = G.Art.stand(c, o.key, x, y, D, f, o.side, F.hurt[o.id] > 0.2, po); G.Shots.at[o.id] = { x, y, top, q: G.Art.images[o.key] ? G.Art.big(D) : D }; if (!po) G.Shots.over(c, o, ready); if (l && l.cut) F.slash(c, x, y, D, l, o.side); if (o.wake) F.aura(c, o.wake, x, y, v.d); if (G.Shots.feels(o, 'venom') || G.Shots.feels(o, 'dot')) F.bubbles(c, o, x, y, v.d); if (o.slow > 0) { c.fillStyle = '#8fd8ff'; for (let i = -1; i < 2; i++) c.fillRect(Math.round(x + i * 6 * v.d), Math.round(y - v.d), 3 * v.d, v.d * 2); } bars.push([o, x, G.Art.images[o.key] ? Math.max(8, top - 7) : y - n * D * 0.98 - 3, n * v.d, y]);
+      const D = o.tiny > 0 ? v.d * 0.62 : v.d, ready = G.Shots.ready(o, b); G.Shots.under(c, o, x, y, ready); const top = G.Art.stand(c, o.key, x, y, D, f, o.side, F.hurt[o.id] > 0.2, po); G.Shots.at[o.id] = { x, y, top, q: G.Art.images[o.key] ? G.Art.big(D) : D }; if (!act) G.Shots.over(c, o, ready); if (l && l.cut) F.slash(c, x, y, D, l, o.side); if (o.wake) F.aura(c, o.wake, x, y, v.d); if (G.Shots.feels(o, 'venom') || G.Shots.feels(o, 'dot')) F.bubbles(c, o, x, y, v.d); if (o.slow > 0) { c.fillStyle = '#8fd8ff'; for (let i = -1; i < 2; i++) c.fillRect(Math.round(x + i * 6 * v.d), Math.round(y - v.d), 3 * v.d, v.d * 2); } bars.push([o, x, G.Art.images[o.key] ? Math.max(8, top - 7) : y - n * D * 0.98 - 3, n * v.d, y]);
     }
     for (const [o, x, y, w0] of bars) { const w = Math.round(Math.min(90, w0 * 0.72)), X = Math.round(x - w / 2), Y = Math.max(4, Math.round(y)); c.fillStyle = '#1d1320'; c.fillRect(X - 2, Y - 2, w + 4, 7); c.fillStyle = '#5a4560'; c.fillRect(X, Y, w, 3); c.fillStyle = o.side === 'u' ? '#62d66b' : '#ff5a68'; c.fillRect(X, Y, Math.ceil(w * G.Shots.hp(o) / o.max), 3); }
     for (const [o, x, y, , foot] of bars) { if (o.side === 'e') F.drawStatus(c, o, x, Math.max(24, y), v); else if (o.uid) { const u = G.run.units.find(q => q.uid === o.uid); if (u && u.marks) F.drawMarks(c, u, x, foot - 1, u.marks.length > 3); } }

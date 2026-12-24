@@ -76,11 +76,11 @@ G.Title = {
     // 横幅がせまい画面では、中央へ寄せて切れないようにする
     const T = G.Title, fit = Math.min(1, (v.w / 2 - T.pad / v.d - 74) / 80), near = q => Math.round(Math.sign(q) * (62 + (Math.abs(q) - 62) * fit)), cx = Math.round(v.w / 2), y0 = Math.round(v.h * 0.72) + 13, sh = (x, y, n) => { T.px(c, x - n, y - 1, n * 2, 3, 'rgba(20,8,24,.45)'); T.px(c, x - n + 2, y - 2, n * 2 - 4, 5, 'rgba(20,8,24,.45)'); };
     // 味方は、絵の幅をはかって重ならないように並べる。入りきらない小さな画面では3体にする
-    const box = id => { const o = G.Art.info[id]; return o && G.Art.images[id] ? [o.l, o.r] : [8, 40]; }, L = 1 + T.pad * 0.3 / v.d, R = cx - 64; let ids = T.HEROES, gap; const room = () => (R - L - ids.reduce((a, id) => a + box(id)[1] - box(id)[0], 0)) / (ids.length - 1);
+    const box = id => { const o = G.Art.info[id]; return o && G.Art.images[id] ? [o.l, o.r] : [8, 40]; }, L = Math.round((T.pad + 12) / v.d), side = Math.round(v.w - (T.pad + 8) / v.d), R = cx - 64; let ids = T.HEROES, gap; const room = () => (R - L - ids.reduce((a, id) => a + box(id)[1] - box(id)[0], 0)) / (ids.length - 1);
     if ((gap = room()) < -3) { ids = ids.filter(id => id !== 'arcanist'); gap = room(); } let at = L;
     ids.forEach((id, i) => { const im = G.Art.pic(id), [l, r] = box(id), y = y0 + (i % 2 ? -5 : 3), up = Math.round(1 + Math.sin(T.t * 2 + i * 1.3)); sh(Math.round(at + (r - l) / 2), y, 9); c.drawImage(im, Math.round(at) - (im.width === 48 ? l : 0), y - im.height + 1 - up); at += r - l + gap; });
     T.FOES.forEach(([id, dx, dy, eyes, far], i) => {
-      const s = T.shade(id, far), x = cx + near(dx), y = y0 + dy, up = Math.round(1 + Math.sin(T.t * 1.6 + i * 1.9)), n = s.width, X = Math.round(x - n / 2), Y = y - n + 1 - up; c.drawImage(s, X, Y);
+      const s = T.shade(id, far), x = cx + near(dx), y = y0 + dy, up = Math.round(1 + Math.sin(T.t * 1.6 + i * 1.9)), n = s.width, X = Math.min(Math.round(x - n / 2), side - n + (far ? 0 : box(id)[0])), Y = y - n + 1 - up; c.drawImage(s, X, Y);
       if ((T.t * 0.9 + i * 0.7) % 4 > 0.18) for (const [a, b] of eyes) { T.px(c, X + n - 1 - a, Y + b, 1, 2, '#ff4a3c'); T.px(c, X + n - 1 - a, Y + b, 1, 1, '#ffd0a0'); }
     });
   },
