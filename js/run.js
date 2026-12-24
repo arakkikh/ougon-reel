@@ -254,26 +254,60 @@ G.Run = {
   },
   markFx(u) { const fx = {}; for (const m of u.marks || []) for (const k in DATA.marks[m.id].fx) fx[k] = (fx[k] || 0) + DATA.marks[m.id].fx[k][m.lv - 1]; return fx; },
 
-  // マスは 0〜3 が前衛、4〜7 が中衛、8〜11 が後衛。中央寄りから埋める
+  // 新しく来た仲間の場所。役割に合う列の、中央寄りから埋める
   freeCell(run, row) {
-    const front = [1, 2, 0, 3], mid = [5, 6, 4, 7], back = [9, 10, 8, 11];
-    const order = row === 'front' ? [...front, ...mid, ...back] : row === 'mid' ? [...mid, ...front, ...back] : [...back, ...mid, ...front];
-    const p = order.find(i => !run.units.some(u => u.pos === i));
-    return p === undefined ? null : p;
+    const B = G.Battle, front = [1, 2, 0, 3], mid = [5, 6, 4, 7], back = [9, 10, 8, 11];
+    const order = (row === 'front' ? [...front, ...mid, ...back] : row === 'mid' ? [...mid, ...front, ...back] : [...back, ...mid, ...front]).map(B.cell);
+    return order.find(p => G.Run.roomAt(run, null, p, B.GAP)) || G.Run.openSpot(run, null, order[0]);
+  },
+  // p の近く(gap)に、u 以外の仲間がいないか
+  roomAt(run, u, p, gap) { return !run.units.some(o => { if (o === u || o.pos === null) return false; const q = G.Battle.spot(o.pos); return Math.hypot(q.x - p.x, q.y - p.y) < gap - 0.01; }); },
+  // p にいちばん近い、陣地の中の空いた場所。混んでいて見つからないときは、間隔をつめて探す
+  openSpot(run, u, p) {
+    const Z = G.Battle.ZONE, r = v => Math.round(v * 10) / 10, at = { x: r(Math.max(Z.x0, Math.min(Z.x1, p.x))), y: r(Math.max(Z.y0, Math.min(Z.y1, p.y))) };
+    for (const gap of [G.Battle.GAP, 9.5, 8, 6.5]) {
+      if (G.Run.roomAt(run, u, at, gap)) return at;
+      let best = null, bd = 1e9;
+      for (let x = Z.x0; x <= Z.x1; x += 0.5) for (let y = Z.y0; y <= Z.y1; y += 0.5) { const d = Math.hypot(x - at.x, y - at.y); if (d < bd && G.Run.roomAt(run, u, { x, y }, gap)) { bd = d; best = { x, y }; } }
+      if (best) return best;
+    }
+    return at;
+  },
+  // 位置 p に重なっている出撃中の仲間
+  unitNear(run, u, p, dist) { let best = null, bd = dist; for (const o of run.units) if (o !== u && o.pos !== null) { const q = G.Battle.spot(o.pos), d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; best = o; } } return best; },
+
+  // pos=null は控えへ。控えの仲間を出撃中の仲間に重ねたら入れ替え、それ以外は近くの空いた場所へずらす
+  move(run, uid, pos) {
+    const u = run.units.find(x => x.uid === uid); if (!u) return null;
+    if (pos === null) { u.pos = null; return null; }
+    const p = G.Battle.spot(pos), other = u.pos === null ? G.Run.unitNear(run, u, p, G.Run.SWAP) : null;
+    if (other) return G.Run.swap(run, u, other);
+    if (u.pos === null && G.Run.field(run).length >= G.Run.maxField(run)) return '出撃は' + G.Run.maxField(run) + '体までです。仲間の上に重ねると入れ替わります';
+    u.pos = G.Run.openSpot(run, u, p); return null;
+  },
+  SWAP: 7, // 控えの仲間を重ねたとみなす近さ
+  swap(run, a, b) { const p = a.pos; a.pos = b.pos; b.pos = p; return null; },
+
+  // おすすめ配置: 盾役を右(前)の中央、剣士や騎兵をその隣、遠距離を左(後ろ)に並べる。出撃する仲間は変えない
+  recommend(run) {
+    const col = { front: [], mid: [], back: [] }, tank = u => !!DATA.units[u.id].skill.taunt;
+    for (const u of G.Run.field(run)) col[DATA.units[u.id].row].push(u);
+    const C = [col.front.sort((a, b) => tank(b) - tank(a)), col.mid, col.back];
+    // 1列は4体まで。あふれたら、となりの列へ
+    for (const [a, b] of [[0, 1], [2, 1], [1, 2], [1, 0]]) while (C[a].length > 4 && C[b].length < 4) C[b].push(C[a].pop());
+    C[0] = C[0].reduce((l, u, i) => (i % 2 ? [u, ...l] : [...l, u]), []); // 盾役から順に、中央から外へ
+    C.forEach((l, c) => l.forEach((u, i) => { u.pos = { x: 28 + 13 * (i - (l.length - 1) / 2), y: 82 + 16 * c }; }));
   },
 
-  // pos=null は控えへ。相手がいれば入れ替える
-  move(run, uid, pos) {
-    const u = run.units.find(x => x.uid === uid);
-    if (!u || u.pos === pos) return null;
-    if (pos === null) { u.pos = null; return null; }
-    const other = run.units.find(x => x.pos === pos);
-    if (!other && u.pos === null && G.Run.field(run).length >= G.Run.maxField(run)) {
-      return '出撃は' + G.Run.maxField(run) + '体までです。仲間の上に重ねると入れ替わります';
-    }
-    if (other) other.pos = u.pos;
-    u.pos = pos;
-    return null;
+  // 編成: 誰をどこに置くかを、この出撃の間だけ3つまで覚える
+  saveForm(run, i) { run.forms[i] = G.Run.field(run).map(u => { const p = G.Battle.spot(u.pos); return { uid: u.uid, x: p.x, y: p.y }; }); },
+  // 呼び出す。いなくなった仲間は飛ばし、空いた枠には今出ている仲間が残る。戻り値は飛ばした数(だれもいなければ -1)
+  loadForm(run, i) {
+    const all = run.forms[i] || [], list = all.map(q => [run.units.find(u => u.uid === q.uid), q]).filter(q => q[0]).slice(0, G.Run.maxField(run)); if (!list.length) return -1;
+    const rest = G.Run.field(run).filter(u => !list.some(q => q[0] === u)), old = rest.map(u => u.pos);
+    for (const u of run.units) u.pos = null; for (const [u, q] of list) u.pos = { x: q.x, y: q.y };
+    rest.forEach((u, k) => { if (G.Run.field(run).length < G.Run.maxField(run)) u.pos = G.Run.openSpot(run, u, G.Battle.spot(old[k])); });
+    return all.length - list.length;
   },
 
   sellPrice(run) { return DATA.config.sellPrice + G.Run.perk(run, 'sell'); },
@@ -491,9 +525,14 @@ G.Run = {
   newFeats(meta) { const got = Object.keys(DATA.feats).filter(id => !meta.feats[id] && ((meta.stat || {})[DATA.feats[id].key] || 0) >= DATA.feats[id].n); for (const id of got) { meta.feats[id] = 1; meta.crystal += DATA.feats[id].crystal; } return got; },
   // 前の版の途中の記録にも、新しい項目を用意する
   fix(run) {
-    const p = k => G.Run.perk(run, k), def = { log: {}, flag: {}, gear: [], drops: p('drops') + (run.trial ? 60 : 0), wish: [], questLog: [], wishRe: 1 + p('wishRe'), machine: 'nudge', aim: null, merc: p('merc'), coreRe: p('coreRe'), wishState: (run.seed ^ 0x5D1F3A77) >>> 0, gearState: (run.seed ^ 0x3AA7C19D) >>> 0 };
+    const p = k => G.Run.perk(run, k), def = { log: {}, forms: [null, null, null], flag: {}, gear: [], drops: p('drops') + (run.trial ? 60 : 0), wish: [], questLog: [], wishRe: 1 + p('wishRe'), machine: 'nudge', aim: null, merc: p('merc'), coreRe: p('coreRe'), wishState: (run.seed ^ 0x5D1F3A77) >>> 0, gearState: (run.seed ^ 0x3AA7C19D) >>> 0 };
     for (const k in def) if (run[k] === undefined) run[k] = def[k];
-    if (!run.gearShop) G.Run.stockGear(run); G.Run.fillWishes(run); return run;
+    G.Run.fixSpots(run); if (!run.gearShop) G.Run.stockGear(run); G.Run.fillWishes(run); return run;
+  },
+  // 前の版の記録は位置がマスの番号なので、同じ場所の座標に置き換える。おかしな位置は控えに戻す
+  fixSpots(run) {
+    const Z = G.Battle.ZONE;
+    for (const u of run.units) { const p = Number.isInteger(u.pos) && u.pos >= 0 && u.pos < 12 ? G.Battle.cell(u.pos) : u.pos; u.pos = p && p.x >= Z.x0 && p.x <= Z.x1 && p.y >= Z.y0 && p.y <= Z.y1 ? p : null; }
   },
   // コアの引き直し。無料の回数がなければ星の雫を使う
   coreRerollCost(run) { return run.coreRe > 0 ? 0 : 1 + (run.corePaid || 0); },

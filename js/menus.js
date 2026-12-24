@@ -51,6 +51,16 @@ var G = globalThis.G || (globalThis.G = {});
           const lv = u.lv, was = copy(u), n = R.absorbAll(G.run, u.uid); G.Audio.play('line', 2); G.FieldView.welcome(u); G.UI.refresh(); cheer(u, was, () => { if (M.grown(u, lv)) return; if (R.canPromote(u)) M.promote(u); else { G.UI.close(); G.UI.say(n + '体を吸収してLv' + u.lv + 'になった'); } });
         } }, Object.fromEntries(list.map((f, i) => [i, () => M.confirmAbsorb(u, f)]))), 'wide list');
     },
+    // 編成: 誰をどこに置くかを3つまで覚える
+    forms() {
+      const r = G.run, names = ['一', '二', '三'];
+      G.UI.modal('<div class="title"><h2>編成</h2><button data-a="x">閉じる</button></div><div class="body">' + r.forms.map((f, i) => {
+        const who = (f || []).map(q => r.units.find(u => u.uid === q.uid)).filter(Boolean);
+        return '<div class="form"><b>' + names[i] + '</b><span>' + (who.length ? who.map(u => A.html(u.id, 32)).join('') : '<small>' + (f ? '覚えた仲間がもういません' : 'まだ覚えていません') + '</small>') + '</span><button data-a="s' + i + '">' + (f ? '上書き' : '覚える') + '</button><button data-a="l' + i + '" class="main' + (who.length ? '' : ' dim') + '">呼び出す</button></div>'; }).join('') +
+        '<p class="foot">今の並びを、この出撃の間だけ覚えます。いなくなった仲間は飛ばします。</p></div>', Object.assign({ x: G.UI.close }, Object.fromEntries(names.flatMap((n, i) => [
+          ['s' + i, () => { if (!R.field(r).length) { G.UI.say('先に仲間を置いてください'); return; } R.saveForm(r, i); G.UI.saveForms(); M.forms(); G.UI.say('編成' + n + 'に覚えました'); }],
+          ['l' + i, () => { const k = R.loadForm(r, i); if (k < 0) { G.UI.say('呼び出せる仲間がいません'); return; } G.UI.close(); G.UI.refresh(); G.UI.say('編成' + n + 'を呼び出しました' + (k ? '(' + k + '体は不在)' : '')); }]]))), 'wide');
+    },
     // swap=刻印がいっぱいのとき、入れ替える刻印の番号
     // place=重ねて選んだときの「場所だけ替える」
     confirmAbsorb(u, f, swap, place) {

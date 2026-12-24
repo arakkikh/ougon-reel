@@ -42,12 +42,12 @@ console.log('OK 出目の保証 | 1回で揃う率', (hit / spins * 100).toFixed
   const r = G.Run.create(5); for (let i = 0; i < 8; i++) G.Run.summon(r, 'kettou');
   assert.equal(G.Run.field(r).length, 6); const [f] = G.Run.field(r), [q] = G.Run.bench(r), p = f.pos;
   G.Run.move(r, q.uid, p); assert.equal(q.pos, p); assert.equal(f.pos, null);
-  const free = [...Array(12).keys()].find(i => !r.units.some(u => u.pos === i)); assert(G.Run.move(r, f.uid, free));
+  assert(G.Run.move(r, f.uid, G.Run.freeCell(r, 'back')));
   while (r.units.length > 1) assert.equal(G.Run.sell(r, r.units[0].uid), null); assert(G.Run.sell(r, r.units[0].uid));
   console.log('OK 配置と売却'); }
 { // 6系統: 1体だけでも第1ウェーブに勝て、技が働く
   for (const id of G.Run.firsts()) { let win = 0, t = 0; for (let s = 1; s <= 200; s++) { const r = G.Run.create(s * 7); const u = G.Run.summon(r, id);
-      assert.equal(Math.floor(u.pos / 4), { front: 0, mid: 1, back: 2 }[DATA.units[id].row]);
+      assert.equal(u.pos.y, { front: 82, mid: 98, back: 114 }[DATA.units[id].row]);
       const b = G.Battle.runToEnd(G.Run.startBattle(r)); win += b.result === 'win' && !b.passed; t += b.t; }
     console.log((win >= 190 ? 'OK ' : '要調整 ') + DATA.units[id].name, '単独勝率', win / 2 + '%', (t / 200).toFixed(1) + '秒'); }
   const ev = (id, k) => { const r = G.Run.create(1); r.wave = 4; for (let i = 0; i < 3; i++) G.Run.summon(r, id); const b = G.Run.startBattle(r); let n = 0; while (!b.result) { G.Battle.step(b); n += b.events.filter(e => k(e)).length; b.events.length = 0; } return n; };

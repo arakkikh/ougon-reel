@@ -19,6 +19,7 @@ function arrange(run) {
   }
   run.units.forEach(u => { u.pos = null; });
   team.forEach(u => { u.pos = R.freeCell(run, DATA.units[u.id].row); });
+  if (process.env.PLACE === 'recommend') R.recommend(run); // 「おすすめ配置」で並べる
 }
 // 昇格先は、回復役がいなければ回復、あとは好みで(ランごとに決まる)
 function promoteAll(run) {

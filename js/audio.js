@@ -35,6 +35,8 @@ G.Audio = {
       case 'miss': T(220, 0.2, 'sine', 0.2, 150); break;
       case 'melee': T(190, 0.07, 'square', 0.09, 90); break;
       case 'arrow': T(900, 0.06, 'triangle', 0.1, 400); break;
+      case 'thud': T(420, 0.05, 'square', 0.06, 160); break;
+      case 'cast': T(520, 0.14, 'sine', 0.1, 1180); break;
       case 'fire': T(260, 0.2, 'sawtooth', 0.1, 60); break;
       case 'heal': T(660, 0.14, 'sine', 0.12, 990); break;
       case 'bell': T(1180, 0.6, 'sine', 0.16); T(1770, 0.4, 'sine', 0.08); break;

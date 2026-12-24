@@ -21,7 +21,9 @@ with sync_playwright() as p:
     g.goto(f'http://127.0.0.1:{srv.server_port}/'); g.wait_for_timeout(300); shot('1title')
     if 'a' in PART:
         fits = lambda sel='#card button': g.evaluate("q=>{const R=document.getElementById('root').getBoundingClientRect();return [...document.querySelectorAll(q)].filter(e=>{const r=e.getBoundingClientRect(),h=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.left<R.left-1||r.top<R.top-1||r.right>R.right+1||r.bottom>R.bottom+1||!h||!(e.contains(h)||h.classList.contains('node'))}).length}", sel)
-        ok(fits() == 0, 'タイトルのボタンが全部押せる')
+        ok(fits('#title button') == 0 and g.locator('#title button').count() == 7, 'タイトルのボタンが全部押せる')
+        g.locator('[data-a=h]').tap(); g.wait_for_timeout(150); shot('1how'); ok('城の地下に眠る' in g.locator('#card').inner_text() and fits() == 0, 'あそびかたに物語の全文がある'); g.locator('[data-a=x]').tap()
+        g.locator('[data-a=o]').tap(); g.wait_for_timeout(150); shot('1set'); ok(fits() == 0 and g.locator('#card [data-a=t]').count() == 0, 'タイトルから設定を開ける'); g.locator('[data-a=x]').tap(); ok(g.locator('#title').is_visible(), '閉じるとタイトルに戻る')
         g.locator('[data-a=n]').tap(); g.wait_for_timeout(200); shot('1stages'); ok(g.locator('.stg button').count() == 24 and fits() == 0, 'ステージ6×4種のボタンが全部押せる')
         g.locator('[data-a="0normal"]').tap(); ok(g.locator('.stg').count() == 6, '鍵のかかった難易度は選べない'); g.locator('[data-a="0easy"]').tap(); g.wait_for_timeout(150); shot('1depart'); ok(fits() == 0, '出撃の確認が収まる'); g.locator('[data-a=go]').tap(); g.wait_for_timeout(200)
         # 出目を固定して同じ流れを試す
@@ -43,21 +45,30 @@ with sync_playwright() as p:
             ok(g.evaluate("G.run.units.length") == n + len(o['hits']), 'ナッジで予告どおり召喚')
         ok(g.evaluate("G.run.units.every(u=>G.Save.read('seen').unit[u.id]&&G.Save.read('seen').trait[u.trait])"), '来た仲間が図鑑に載る')
         g.wait_for_timeout(2500)
-        # ドラッグで空きマスへ
-        q = g.evaluate("()=>{const F=G.FieldView,v=F.view(),u=G.Run.field(G.run)[0],i=[...Array(12).keys()].find(i=>!G.run.units.some(x=>x.pos===i)),a=F.place(u),p=G.Battle.cell(i);return{uid:u.uid,i,a:[a[0],a[1]],b:[v.X(p.y),v.Y(p.x)]}}")
-        A, B = pt('#field', str(q['a'])), pt('#field', str(q['b']))
-        g.mouse.move(*A); g.mouse.down(); g.mouse.move((A[0] + B[0]) / 2, (A[1] + B[1]) / 2); g.mouse.move(*B); g.wait_for_timeout(80); shot('7drag'); g.mouse.up()
-        ok(g.evaluate("u=>G.run.units.find(x=>x.uid===u).pos", q['uid']) == q['i'], 'ドラッグで配置')
+        # 好きな場所へ動かす。つかんだ仲間は指の LIFT だけ上に出るので、その分下で離す
+        q = g.evaluate("()=>{const F=G.FieldView,v=F.view(),u=G.Run.field(G.run)[0],a=F.place(u),p=G.Run.openSpot(G.run,u,{x:22.4,y:93.6});return{uid:u.uid,p,a:[a[0],a[1]],b:[v.X(p.y),v.Y(p.x)+F.LIFT],c:[v.X(p.y),v.Y(p.x)]}}")
+        A, B, now = pt('#field', str(q['a'])), pt('#field', str(q['b'])), "u=>G.run.units.find(x=>x.uid===u).pos"
+        def drag(a, b, name=None):
+            g.mouse.move(*a); g.mouse.down(); g.mouse.move((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); g.mouse.move(*b); g.wait_for_timeout(120)
+            if name: shot(name)
+            g.mouse.up(); g.wait_for_timeout(60)
+        drag(A, B, '7drag'); got = g.evaluate(now, q['uid']); ok(abs(got['x'] - q['p']['x']) < 0.6 and abs(got['y'] - q['p']['y']) < 0.6, '好きな場所に置ける')
+        B = pt('#field', str(q['c'])); drag(B, pt('#field', "[G.FieldView.w-120,60]"), '7out'); ok(g.evaluate(now, q['uid']) == got, '陣地の外で離すと元に戻る')
+        ok(g.evaluate("[...document.querySelectorAll('#ops button:not([hidden])')].every(e=>{const r=e.getBoundingClientRect(),R=document.getElementById('root').getBoundingClientRect();return r.left>=R.left&&r.top>=R.top&&r.right<=R.right&&r.bottom<=R.bottom&&Math.max(r.width,r.height)>=43.9&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===e})"), '配置のボタンが画面内にあって押せる')
         g.touchscreen.tap(*B); g.wait_for_timeout(300); shot('8sheet'); ok(g.evaluate("(()=>{const b=document.querySelector('.body');return b.scrollHeight<=b.clientHeight+1})()"), '仲間の詳細が1画面に収まる'); g.locator('[data-a=x]').tap()
         g.locator('#fore').tap(); g.wait_for_timeout(250); shot('9foes'); g.locator('[data-a=x]').tap()
         g.locator('#go').tap(); g.wait_for_timeout(100)
         if not g.locator('#fight').is_visible(): g.locator('#go').tap()
-        g.wait_for_timeout(5000); shot('10battle'); g.locator('[data-s="4"]').tap(); g.wait_for_function("G.FieldView.battle.result", timeout=60000); g.wait_for_timeout(1300); shot('11result')
+        g.wait_for_timeout(5000); shot('10battle'); g.locator('[data-s="4"]').tap(); g.wait_for_function("G.FieldView.battle.result", timeout=60000); g.wait_for_timeout(1300); shot('11result'); ok('到達ウェーブ' in g.locator('#card').inner_text() and '一番の活躍' in g.locator('#card').inner_text() and g.locator('.endart canvas').count() == 1, '勝敗の画面に、到達ウェーブと活躍した仲間が出る')
         ok(g.evaluate("G.run.wave") == 2, '次のウェーブへ')
         a = g.evaluate("JSON.stringify(G.run)"); g.reload(); g.wait_for_timeout(300); shot('12resume'); g.locator('[data-a=c]').tap()
         ok(g.evaluate("JSON.stringify(G.run)") == a, '再開で同じ状態に戻る')
+        # 前の版の途中の記録(位置がマスの番号)も続きから遊べる
+        g.evaluate("()=>{const r=G.Run.create(7);['senshi','yumi','yari'].forEach(i=>G.Run.summon(r,i));r.units.forEach((u,i)=>{u.pos=[1,10,null][i]});delete r.forms;G.Save.write('run',r)}"); g.reload(); g.wait_for_timeout(500); g.locator('[data-a=c]').tap(); g.wait_for_timeout(200)
+        ok(g.evaluate("JSON.stringify(G.run.units.map(u=>u.pos))") == '[{"x":21.5,"y":82},{"x":34.5,"y":114},null]', '前の版の途中から、同じ場所で再開できる')
         # 後半の混み合った場面を作って撮る
         g.evaluate("()=>{const r=G.Run.create(99);r.wave=9;['senshi','kettou','yari','kihei','yumi','mahou','senshi','yumi'].forEach(i=>G.Run.summon(r,i));G.run=r;Object.assign(r,{fresh:true});}")
+        g.locator('#menu').tap(); g.wait_for_timeout(120); shot('12menu'); g.locator('[data-a=e]').tap(); ok(g.evaluate("G.calm===true&&G.Save.read('settings').calm===true") and 'ひかえめ' in g.locator('[data-a=e]').inner_text(), '演出をひかえめにできて、覚えている'); g.locator('[data-a=e]').tap(); g.locator('[data-a=x]').tap()
         g.locator('#menu').tap(); g.locator('[data-a=x]').tap(); g.evaluate("G.FieldView.onDrop(G.run.units[0],G.run.units[0].pos)"); g.wait_for_timeout(200); shot('13full')
         g.locator('#go').tap(); g.locator('[data-s="1"]').tap(); g.wait_for_timeout(6500); shot('14late')
         g.locator('#skip').tap(); g.wait_for_timeout(700); shot('15end'); ok(g.locator('.rows').first.is_visible(), '結果へ飛ばせる')
@@ -119,11 +130,20 @@ with sync_playwright() as p:
           S('hexer',9,{grade:'adv',marks:[{id:'mahou_adv',lv:4},{id:'yumi_adv',lv:2}]});S('heishi',1,{marks:[{id:'senshi_adv',lv:5}]});S('illusionist',5,{marks:[{id:'jester_normal',lv:3},{id:'kihei_normal',lv:1},{id:'mahou_adv',lv:2}]});S('charger',2,{grade:'adv',marks:[{id:'yari_adv',lv:5}]});S('mahou',null,{grade:'adv',lv:1});S('yumi',null,{});S('ranger',null,{marks:[{id:'yumi_normal',lv:1},]});G.UI.refresh()}""")
         g.wait_for_timeout(2600); shot('90marks'); at = lambda i: pt('#field', str(g.evaluate("i=>G.FieldView.place(G.run.units[i])", i)))
         A = at(0); g.mouse.move(*A); g.mouse.down(); g.wait_for_timeout(600); shot('91hold'); ok(g.locator('#tip').is_visible() and '猛毒 IV' in g.locator('#tip').inner_text() and '盲目 II' in g.locator('#tip').inner_text(), '長押しで刻印の説明'); g.mouse.up(); g.wait_for_timeout(100); ok(not g.locator('#modal').is_visible(), '長押しでは詳細が開かない')
-        A, B = at(4), at(0); g.mouse.move(*A); g.mouse.down(); g.mouse.move((A[0] + B[0]) / 2, (A[1] + B[1]) / 2); g.wait_for_timeout(150); shot('92glow'); ok(g.evaluate("G.run.units.filter(t=>G.FieldView.canStack(t,G.run.units[4])).length") == 2, '段階が上がる相手だけ光る'); g.mouse.move(*B); g.wait_for_timeout(60); g.mouse.up(); g.wait_for_timeout(200); shot('93diff')
-        T = g.locator('.mkinfo').inner_text(); ok('IV→V' in T.replace(' ', '').replace('\n', '') and '毒の時間 4.3秒→5.0秒' in T, '吸収の前に変化が見える'); ok(g.locator('[data-a=place]').count() == 1 and g.evaluate("(()=>{const b=document.querySelector('.body');return b.scrollHeight<=b.clientHeight+1})()"), '重ねたときの確認が収まる')
+        g.locator('#opEat').tap(); A, B = at(4), at(0); g.mouse.move(*A); g.mouse.down(); g.mouse.move((A[0] + B[0]) / 2, (A[1] + B[1]) / 2); g.wait_for_timeout(150); shot('92glow'); ok(g.evaluate("G.run.units.filter(t=>G.FieldView.canStack(t,G.run.units[4])).length") == 2, '段階が上がる相手だけ光る'); g.mouse.move(*B); g.wait_for_timeout(60); g.mouse.up(); g.wait_for_timeout(200); shot('93diff')
+        T = g.locator('.mkinfo').inner_text(); ok('IV→V' in T.replace(' ', '').replace('\n', '') and '毒の時間 4.3秒→5.0秒' in T, '吸収の前に変化が見える'); ok(g.evaluate("(()=>{const b=document.querySelector('.body');return b.scrollHeight<=b.clientHeight+1})()"), '重ねたときの確認が収まる')
         g.locator('[data-a=ok]').tap(); g.wait_for_timeout(450); shot('94pop'); ok(g.evaluate("G.FieldView.fx.some(f=>f.k==='pop'&&f.n==='猛毒 V!'&&f.gold)"), '猛毒 V! が金色で出る'); g.wait_for_timeout(2500)
         if g.locator('#modal').is_visible(): shot('95next'); g.evaluate("G.UI.close()")
         g.evaluate("G.Menus.absorb(G.run.units[1])"); g.wait_for_timeout(120); shot('96list'); g.evaluate("G.Menus.confirmAbsorb(G.run.units[1],G.run.units[3])"); g.wait_for_timeout(120); shot('97full'); ok(g.locator('.swaps button').count() == 2 and '+2' in g.locator('.swaps').inner_text(), '入れ替えとLv変換を選べる'); g.evaluate("G.UI.close()")
+        # 控えとの入れ替え、おすすめ配置、編成
+        g.locator('#opMove').tap(); g.evaluate("()=>{const r=G.run;while(G.Run.bench(r).length<3)G.Run.enlist(r,Object.assign(G.Run.forge(r,'yumi'),{})),r.units[r.units.length-1].pos=null;G.UI.refresh()}"); g.wait_for_timeout(2300)
+        ids = g.evaluate("[G.Run.field(G.run)[0].uid,G.Run.bench(G.run)[1].uid]"); up = lambda u, k: pt('#field', str(g.evaluate("([u,k])=>{const p=G.FieldView.place(G.run.units.find(x=>x.uid===u));return[p[0],p[1]+k]}", [u, k]))); benched = lambda u: g.evaluate("u=>G.run.units.find(x=>x.uid===u).pos===null", u)
+        def drag(a, b, name): g.mouse.move(*a); g.mouse.down(); g.mouse.move((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); g.mouse.move(*b); g.wait_for_timeout(120); shot(name); g.mouse.up(); g.wait_for_timeout(80)
+        drag(up(ids[1], 0), up(ids[0], 46), '98swap'); ok(benched(ids[0]) and not benched(ids[1]), '控えを重ねて入れ替え')
+        drag(up(ids[1], 0), up(ids[0], 0), '98back'); ok(benched(ids[1]) and not benched(ids[0]), '控えの上へ動かして入れ替え')
+        g.locator('#opForm').tap(); g.locator('[data-a=s0]').tap(); g.wait_for_timeout(120); shot('98form'); spots = "JSON.stringify(G.run.units.map(u=>u.pos&&[G.Battle.spot(u.pos).x,G.Battle.spot(u.pos).y]))"; was = g.evaluate(spots); g.locator('[data-a=x]').tap()
+        g.locator('#opBest').tap(); g.wait_for_timeout(120); shot('98best'); ok(g.evaluate(spots) != was, 'おすすめ配置で並び替わる')
+        g.locator('#opForm').tap(); g.locator('[data-a=l0]').tap(); ok(g.evaluate(spots) == was, '編成を呼び出すと元の並びに戻る'); g.evaluate("G.run.units=G.run.units.slice(0,-(G.Run.bench(G.run).length-1))")
         # 戦闘中の印
         g.evaluate("()=>{G.run.wave=9;G.run.units.forEach(u=>{u.lv=8});G.UI.refresh()}"); g.locator('#go').tap(); g.wait_for_timeout(100)
         if not g.locator('#fight').is_visible(): g.locator('#go').tap()
@@ -194,6 +214,6 @@ with sync_playwright() as p:
     ok(ready, '保存係が動いている')
     if ready:
         n = g.evaluate("(async()=>{const k=(await caches.keys()).filter(x=>x.startsWith('ougon-'));return [k.length,(await (await caches.open(k[0])).keys()).length]})()"); print('保存した一式', n)
-        srv.shutdown(); srv.server_close(); g.reload(); g.wait_for_timeout(600); shot('50offline'); ok(g.evaluate("typeof G==='object' && !!G.run && document.fonts.check('14px DotJP') && document.querySelector('.logo')!==null"), '電波なしで開ける')
+        srv.shutdown(); srv.server_close(); g.reload(); g.wait_for_timeout(600); shot('50offline'); ok(g.evaluate("typeof G==='object' && !!G.run && document.fonts.check('14px DotJP') && !document.getElementById('title').hidden"), '電波なしで開ける')
     b.close()
 print('問題', errs or 'なし'); sys.exit(bool(errs))

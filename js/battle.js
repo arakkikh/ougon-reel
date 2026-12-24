@@ -11,7 +11,13 @@ G.Battle = {
   // x=列の位置(画面では上下)、y=進んだ距離(画面では右から左)。GOAL が城門、EDGE が画面の右端
   W: 56, GOAL: 130, EDGE: -5,
   ADVANCE: 15, // 仲間が持ち場から前へ出てよい距離(ほぼ1マス)。離れた所から攻撃してくる敵には、これを越えて近づく
+  // 自動で置くときの目安の場所。0〜3 が前、4〜7 が中、8〜11 が後ろ
   cell(i) { return { x: 8.5 + 13 * (i % 4), y: 82 + 16 * Math.floor(i / 4) }; },
+  // 味方の陣地。x0〜y1 が仲間の中心を置ける範囲、AREA が画面で見せる広さ、GAP が仲間どうしの間隔
+  ZONE: { x0: 8.5, x1: 47.5, y0: 82, y1: 114 }, AREA: { x0: 2.5, x1: 53.5, y0: 74.6, y1: 121.4 }, GAP: 11.2,
+  STEP: 5, LINE: 3, // 置いた場所の前後の差がこれより大きければ、戦闘中もその順番を守る
+  // 前の版の記録では、位置がマスの番号で入っている
+  spot(p) { return typeof p === 'number' ? G.Battle.cell(p) : p; },
 
   // 出撃中の数から、陣営ボーナスを求める
   factions(units) {
@@ -58,7 +64,7 @@ G.Battle = {
     b.procK = (1 + f.proc) * (h.proc || 1); b.awe = 0;
     for (const u of units) {
       const tr = G.Run.traitFx(u), mk = G.Run.markFx(u); for (const k in mk) tr[k] = (tr[k] || 0) + mk[k]; b.awe = Math.min(0.5, b.awe + (tr.awe || 0));
-      const d = DATA.units[u.id], s = G.Run.stats(u, run), p = G.Battle.cell(u.pos);
+      const d = DATA.units[u.id], s = G.Run.stats(u, run), p = G.Battle.spot(u.pos);
       G.Battle.join(b, { uid: u.uid, key: u.id, x: p.x, y: p.y, size: 9, hp: s.hp, atk: s.atk * (w.type === 'normal' ? 1 : 1 + (tr.bigAtk || 0)), def: s.def, rate: s.rate, range: G.Battle.range(u, run), speed: d.speed * (1 + plus('move') + (tr.movePct || 0)), S: G.Battle.skill(u), wake: G.Run.awakened(u).length, trait: tr, haste: Math.max(use.banner ? 10 : 0, tr.startHaste || 0) });
     }
     for (const [id, n, at, gap, k] of w.groups) for (let i = 0; i < n; i++) b.queue.push({ id, at: at + i * gap, k: k || 1 });
@@ -114,12 +120,12 @@ G.Battle = {
     if (kind === 'venom') { k = 1; crit = false; } // 最大体力から決まる毒は、ほかの強化を受けない
     if (from.tiny > 0) k *= 1 - from.tinyV;
     // 刻印「防御」: 攻撃を完全に防ぐ
-    if (to.fx.ward && !extra && b.r.next() < Math.min(0.6, to.fx.ward)) { b.events.push({ k: 'block', x: to.x, y: to.y }); from.proc = false; return; }
+    if (to.fx.ward && !extra && b.r.next() < Math.min(0.6, to.fx.ward)) { b.events.push({ k: 'block', to: to.id, extra, tag: b.tag, x: to.x, y: to.y }); from.proc = false; return; }
     const dmg = Math.max(1, Math.round(raw * k * 100 / (100 + (magic ? 0 : to.def))));
-    b.events.push({ k: 'hit', kind, from: from.id, to: to.id, x: to.x, y: to.y, fx: from.x, fy: from.y, n: dmg, crit, side: to.side });
+    const ev = { k: 'hit', kind, from: from.id, to: to.id, tag: b.tag, x: to.x, y: to.y, fx: from.x, fy: from.y, n: dmg, crit, side: to.side }; b.events.push(ev);
     const block = Math.min(to.shield, dmg);
     to.shield -= block;
-    const real = Math.min(to.hp, dmg - block);
+    const real = ev.real = Math.min(to.hp, dmg - block);
     to.hp -= real;
     if (ally) (from.owner || from).dealt += real;
     if (fx.lifesteal && real && from.hp > 0 && kind !== 'venom') G.Battle.heal(b, from, real * fx.lifesteal, true);
@@ -133,7 +139,7 @@ G.Battle = {
     if (to.hp <= 0) {
       if (to.fx.revive && !to.revived) {
         to.revived = true; to.hp = Math.round(to.max * Math.min(1, to.fx.revive));
-        b.events.push({ k: 'revive', x: to.x, y: to.y });
+        b.events.push({ k: 'revive', id: to.id, x: to.x, y: to.y });
       } else {
         b.falls++;
         if (to.side === 'e') { b.kills++; if (from.S.charge && from.S.charge.again) from.charged = true; } else if (to.uid) { b.deaths++; b.fallen.push(to); }
@@ -157,9 +163,9 @@ G.Battle = {
     if (fx.skewer) {
       // 攻撃した向きの、さらに奥にいる敵に当てる
       const dx = t.x - a.x, dy = t.y - a.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d, on = o => (o.x - t.x) * ux + (o.y - t.y) * uy, list = foes().filter(o => o !== t && on(o) > 0 && on(o) <= 34 && Math.abs((o.x - t.x) * uy - (o.y - t.y) * ux) <= 9 + o.size * 0.25).sort((p, q) => on(p) - on(q)).slice(0, G.Battle.count(b, fx.skewN));
-      if (list.length) { const e = list[list.length - 1]; b.events.push({ k: 'thrust', x: t.x, y: t.y, tx: e.x, ty: e.y }); for (const o of list) G.Battle.hurt(b, a, o, dmg * fx.skewer, 'proc', true); }
+      if (list.length) { const e = list[list.length - 1]; b.events.push({ k: 'thrust', pass: 1, x: t.x, y: t.y, tx: e.x + ux * 9, ty: e.y + uy * 9 }); for (const o of list) G.Battle.hurt(b, a, o, dmg * fx.skewer, 'proc', true); }
     }
-    if (fx.spread) for (const o of foes().filter(q => q !== t && far(q) <= 24).sort((p, q) => far(p) - far(q)).slice(0, G.Battle.count(b, fx.spreadN))) { b.events.push({ k: 'bolt', x: t.x, y: t.y, tx: o.x, ty: o.y, soft: 1 }); G.Battle.hurt(b, a, o, dmg * fx.spread, 'proc', true); }
+    if (fx.spread) for (const o of foes().filter(q => q !== t && far(q) <= 24).sort((p, q) => far(p) - far(q)).slice(0, G.Battle.count(b, fx.spreadN))) { b.events.push({ k: 'bolt', at: t.id, to: o.id, x: t.x, y: t.y, tx: o.x, ty: o.y, soft: 1 }); G.Battle.hurt(b, a, o, dmg * fx.spread, 'proc', true); }
     if (live) {
       if (fx.bash && luck(fx.bash)) G.Battle.stun(b, t, fx.bashT);
       if (fx.blind && luck(fx.blind)) t.blind = Math.max(t.blind || 0, fx.blindT * G.Battle.big(t, 'blind'));
@@ -169,7 +175,7 @@ G.Battle = {
     }
     if (fx.stun && luck(fx.stun)) G.Battle.stun(b, t, 0.8);
     if (fx.splash) for (const o of foes()) if (o !== t && far(o) <= 11) hit(o, fx.splash);
-    if (fx.chain && luck(0.3)) { const o = foes().filter(q => q !== t && far(q) <= 30).sort((p, q) => far(p) - far(q))[0]; if (o) { b.events.push({ k: 'bolt', x: t.x, y: t.y, tx: o.x, ty: o.y }); hit(o, fx.chain); } }
+    if (fx.chain && luck(0.3)) { const o = foes().filter(q => q !== t && far(q) <= 30).sort((p, q) => far(p) - far(q))[0]; if (o) { b.events.push({ k: 'bolt', at: t.id, to: o.id, x: t.x, y: t.y, tx: o.x, ty: o.y }); hit(o, fx.chain); } }
     if (fx.burst && luck(0.2)) { ring(14, '#ff8a2e'); for (const o of foes()) if (far(o) <= 14) hit(o, fx.burst); }
     if (fx.meteor && luck(0.1)) for (const o of foes().sort((p, q) => far(p) - far(q)).slice(0, 3)) { b.events.push({ k: 'meteor', x: o.x, y: o.y }); hit(o, fx.meteor); }
     if (fx.quake && luck(0.08)) { ring(36, '#e8b45a'); for (const o of foes()) if (far(o) <= 36) { hit(o, fx.quake); G.Battle.stun(b, o, 0.6); } }
@@ -182,7 +188,7 @@ G.Battle = {
     const v = Math.min(u.max - u.hp, Math.round(n));
     if (v <= 0 || u.hp <= 0) return;
     u.hp += v;
-    if (!quiet) b.events.push({ k: 'heal', x: u.x, y: u.y, n: v });
+    if (!quiet) b.events.push({ k: 'heal', to: u.id, x: u.x, y: u.y, n: v });
   },
 
   // 決闘者は、近くまで来た中で一番強い敵を選ぶ
@@ -221,6 +227,17 @@ G.Battle = {
     const rest = us.filter(u => u.hp > 0 && u.speed && u.rate > 0 && !can.includes(u));
     return o.guard = rest.includes(o.guard) ? o.guard : rest.length ? G.Battle.nearest(o, rest) : null;
   },
+  // 置いたときの前後の順番を守る。前に置いた仲間を追い越さず、後ろに置いた仲間より下がらない(from=動く前の位置)
+  // ただし敵が目の前にいるときは、武器が届くよう、前の仲間の横から STEP だけ踏み込める
+  inOrder(b, a, us, from, target) {
+    const step = target && G.Battle.gap(a, target) <= a.range + G.Battle.STEP * 2 ? G.Battle.STEP : 0; let y = a.y;
+    for (const o of us) {
+      if (!o.uid || o === a || o.hp <= 0) continue;
+      if (o.hy < a.hy - G.Battle.LINE && y < o.y - step) { y = Math.max(y, Math.min(from, o.y - step)); if (o.S.heal) o.urged = b.t; } // 前にいる回復役は、後ろの仲間に押されて前へ出る
+      else if (o.hy > a.hy + G.Battle.LINE && y > o.y) y = Math.min(y, Math.max(from, o.y));
+    }
+    return y;
+  },
   gap(a, o) { return Math.hypot(o.x - a.x, o.y - a.y) - (o.size + a.size) * 0.3; },
 
   act(b, a, target, foes, friends) {
@@ -231,7 +248,7 @@ G.Battle = {
     }
     if (!target) return false;
     // 刻印「盲目」を受けている間は、攻撃が外れる
-    if (a.blind > 0) { b.events.push({ k: 'miss', x: target.x, y: target.y, from: a.id }); return true; }
+    if (a.blind > 0) { b.events.push({ k: 'miss', to: target.id, x: target.x, y: target.y, from: a.id }); return true; }
     let raw = a.atk;
     if (a.over) { a.over = false; raw *= 1 + fx.overload; }
     // 蓄勢: 1回おきに、ためた力で強く攻撃する(突撃では使わずに残す)
@@ -240,7 +257,7 @@ G.Battle = {
     const hit = (o, m, kd) => G.Battle.hurt(b, a, o, raw * m, kd || kind, S.magic);
     const area = (r, k, kd) => {
       if (ally) { r *= 1 + b.fac.area; raw *= 1 + b.fac.areaDmg; }
-      b.events.push({ k: 'area', x: target.x, y: target.y, r, side: a.side, magic: S.magic });
+      b.events.push({ k: 'area', to: target.id, key: a.key, x: target.x, y: target.y, r, side: a.side, magic: S.magic });
       const all = foes.filter(o => o.hp > 0 && (o === target || Math.hypot(o.x - target.x, o.y - target.y) <= r + o.size * 0.2));
       for (const o of all) hit(o, o === target ? 1 : k, kd);
       return all;
@@ -264,7 +281,7 @@ G.Battle = {
     else if (S.multi) foes.filter(o => o.hp > 0 && G.Battle.gap(a, o) <= a.range).sort((x, z) => G.Battle.gap(a, x) - G.Battle.gap(a, z)).slice(0, S.multi).forEach(o => hit(o, 1));
     else hit(target, 1);
     if (fx.flurry) { a.flow = Math.min(fx.flurryN, (a.flow || 0) + 1); a.flowAt = b.t; }
-    a.hits++; if (a.fx.volley && a.n % 3 === 0) G.Battle.hurt(b, a, target, a.atk * a.fx.volley, 'proc', S.magic);
+    a.hits++; if (a.fx.volley && a.n % 3 === 0) { b.tag = 'volley'; G.Battle.hurt(b, a, target, a.atk * a.fx.volley, 'proc', S.magic); b.tag = undefined; }
     return true;
   },
 
@@ -336,7 +353,8 @@ G.Battle = {
           if (Math.hypot(to.x - a.x, to.y - a.y) > 1) toward(to);
         }
       }
-      const v = a.speed * spd * (a.charged ? 2.6 : 1) * (a.side === 'e' && !us.length ? 3 : 1);
+      if (a.urged > b.t - 0.15 && !mx && !my) my = -1;
+      const from = a.y, v = a.speed * spd * (a.charged ? 2.6 : 1) * (a.side === 'e' && !us.length ? 3 : 1);
       a.x += mx * v * dt; a.y += my * v * dt;
       // 重なりすぎを防ぐ
       if (a.speed && (mx || my || a.side === 'e')) for (const o of mine) {
@@ -345,6 +363,7 @@ G.Battle = {
         if (d < min) { const s = (min - d) * 0.15; a.x += (d ? dx / d : (a.id > o.id ? 1 : -1)) * s; a.y += (d ? dy / d : 0) * s * 0.4; }
       }
       a.x = Math.max(4, Math.min(52, a.x)); if (a.side === 'u') a.y = Math.max(14, Math.min(122, a.y));
+      if (a.uid && (mx || my)) a.y = G.Battle.inOrder(b, a, us, from, target);
 
       if (a.side === 'e' && a.y >= G.Battle.GOAL) {
         a.hp = 0; b.passed++;
@@ -355,14 +374,15 @@ G.Battle = {
       // 行動
       a.cd -= dt * spd;
       if (a.cd <= 0 && a.rate > 0) {
-        const done = (reach || a.S.heal) && G.Battle.act(b, a, reach ? target : null, foes, mine);
+        const n0 = b.events.length, done = (reach || a.S.heal) && G.Battle.act(b, a, reach ? target : null, foes, mine);
+        for (let i = n0; i < b.events.length; i++) b.events[i].act = a.id; // 誰の行動で起きたか(見た目の順番に使う)
         a.cd = done ? 1 / (a.rate * (1 + (a.flow ? a.fx.flurry * a.flow : 0))) : 0.1;
       }
     }
 
     b.list = b.list.filter(o => o.hp > 0);
     // 天界の奇跡: 残り1体になったら、一度だけ倒れた全員が戻る
-    if (b.fac.miracle && !b.miracled && b.fallen.length && b.list.filter(o => o.side === 'u' && o.uid).length === 1) { b.miracled = true; for (const o of b.fallen.splice(0)) { o.hp = Math.round(o.max * b.fac.miracle); o.x = o.hx; o.y = o.hy; o.dot = null; o.stun = 0; b.list.push(o); b.events.push({ k: 'revive', x: o.x, y: o.y }); } }
+    if (b.fac.miracle && !b.miracled && b.fallen.length && b.list.filter(o => o.side === 'u' && o.uid).length === 1) { b.miracled = true; for (const o of b.fallen.splice(0)) { o.hp = Math.round(o.max * b.fac.miracle); o.x = o.hx; o.y = o.hy; o.dot = null; o.stun = 0; b.list.push(o); b.events.push({ k: 'revive', id: o.id, x: o.x, y: o.y }); } }
     const liveU = b.list.some(o => o.side === 'u'), liveE = b.list.some(o => o.side === 'e');
     if (!liveU && b.wipedAt === null) { b.wipedAt = b.t; b.events.push({ k: 'wipe' }); }
     if (!liveU) {

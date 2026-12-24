@@ -10,14 +10,15 @@ var G = globalThis.G || (globalThis.G = {});
   const row = (a, b) => '<div><span>' + a + '</span><b>' + b + '</b></div>';
   const gem = n => '<span class="gem">' + A.html('gem', 16) + n + '</span>';
   P.gem = gem;
+  const KEY = '<img class="keyed" alt="鍵" src="' + G.Title.lock() + '">';
 
   // ---- ステージ選択 ----
   P.lockText = (st, mode) => mode === 'endless' ? '「異空間」のイージーをクリアすると、全ステージのエンドレスが開きます' : mode === 'easy' ? '「' + DATA.stages[st - 1].name + '」のノーマルをクリアすると開きます' : '「' + DATA.stages[st].name + '」の' + DATA.modes[mode === 'normal' ? 'easy' : 'normal'].name + 'をクリアすると開きます';
   P.stages = (back, trial) => {
-    const m = G.Save.meta(), acts = { x: back };
-    page('<div class="title"><h2>' + (trial ? 'お試し:' : '') + 'ステージを選ぶ</h2>' + (trial ? '<span class="st">お金たっぷり・記録なし</span>' : gem(m.crystal)) + '<button data-a="x">戻る</button></div><div class="stages">' + DATA.stages.map((s, i) => '<div class="stg" style="background:' + DATA.scenery[s.id].ground + '"><b>' + s.name + '</b>' + A.html(s.boss, 48) + MODES.map(k => {
+    const m = G.Save.meta(), acts = { x: back }, free = i => trial || MODES.some(k => R.open(m, i, k));
+    page('<div class="title"><h2>' + (trial ? 'お試し:' : '') + 'ステージを選ぶ</h2>' + (trial ? '<span class="st">お金たっぷり・記録なし</span>' : gem(m.crystal)) + '<button data-a="x">戻る</button></div><div class="stages">' + DATA.stages.map((s, i) => '<div class="stg' + (free(i) ? '' : ' shut') + '"><div class="view" style="background-image:url(' + G.Title.scene(s.id) + ')"><b>' + s.name + '</b>' + A.html(s.boss, 48) + (free(i) ? '' : KEY) + '</div>' + MODES.map(k => {
       const open = trial || R.open(m, i, k), best = m.best[i + k] || 0, id = i + k; acts[id] = () => { if (open) P.depart(i, k, back, trial); else G.UI.say(P.lockText(i, k)); };
-      const state = !open ? '鍵' : k === 'endless' ? (best ? '最高' + best : '') : R.cleared(m, i, k) ? '済' : '';
+      const state = !open ? KEY : k === 'endless' ? (best ? '最高' + best : '') : R.cleared(m, i, k) ? '済' : '';
       return '<button data-a="' + id + '" class="' + (open ? '' : 'lock') + '" style="color:' + DATA.modes[k].color + '">' + DATA.modes[k].name + '<small>' + state + '</small></button>';
     }).join('') + '</div>').join('') + '</div>', acts);
   };
@@ -38,6 +39,18 @@ var G = globalThis.G || (globalThis.G = {});
         m: () => { setPref({ machine: w.machine === 'blast' ? 'nudge' : 'blast' }); again(); }, a: () => P.aim(again), x: () => P.stages(back, trial), go: b => { if (old && !sure) { sure = true; b.textContent = '記録を消して出撃'; return; } G.UI.fresh({ stage: st, mode, trial: !!trial, machine: w.machine, aim: w.aim }); } });
   };
 
+  // ---- あそびかた ----
+  P.how = back => {
+    const c = DATA.config, one = (k, t, x) => '<div>' + A.html(k, 32) + '<span><b>' + t + '</b>' + x + '</span></div>';
+    page('<div class="title"><h2>あそびかた</h2><button data-a="x">戻る</button></div><div class="left how"><p class="tale">魔物の軍勢が迫る。切り札は、城の地下に眠る黄金の巨大スロットマシン。兵士を召喚し、城門を守れ。</p>' +
+      one('crown', '回して仲間を呼ぶ', '「回す」でリールを回し、絵柄が揃うと仲間が来ます。あと少しのときは、リールの上下を押して1つずらせることがあります(ナッジ)。') +
+      one('senshi', '好きな場所に置く', '仲間を指でつかんで、陣地の中へ動かします。守りの強い仲間を前に、弓や魔法の仲間を後ろに置きましょう。「おすすめ配置」で自動でも並びます。') +
+      one('i_book', '吸収して育てる', '「吸収」を押してから仲間を仲間に重ねると、Lvが上がります。Lvが上がると、上の職に昇格できます。') +
+      one('i_banner', '戦闘は自動', '「戦闘開始」を押すと自動で戦います。敵に城門を抜けられるとライフが減り、なくなると出撃は終わりです。強敵とボスの戦いは、全滅するとその場で終わります。') +
+      one('gem', 'クリスタルで強くなる', '強敵とボスに勝つとクリスタルがもらえます。スキルツリーを広げて、次のステージへ進みましょう。') +
+      one('i_scroll', '途中でやめても大丈夫', 'ウェーブの始まりで自動保存します。タイトルの「つづきから」で再開できます。') + '</div>', { x: back });
+  };
+
   // ---- スキルツリー ----
   let tab = 'army', pick = {};
   P.tree = (back, keep) => {
@@ -50,7 +63,7 @@ var G = globalThis.G || (globalThis.G = {});
     const why = R.skillBlock(m, sel.id), own = m.skills[sel.id];
     acts.buy = () => { const k = G.Save.meta(), e = R.buySkill(k, sel.id); if (e) { G.UI.say(e); return; } G.Save.write('tree', k); G.Audio.play('buy'); P.tree(back, true); };
     page('<div class="title tabs">' + Object.keys(DATA.branches).map(b => { const d = DATA.branches[b], l = T.filter(t => t.branch === b); return '<button data-a="b_' + b + '" class="' + (b === tab ? 'on' : '') + (ready(b) ? ' hot' : '') + '">' + d.name + '<small>' + l.filter(t => m.skills[t.id]).length + '/' + l.length + '</small></button>'; }).join('') + gem(m.crystal) + '<button data-a="x">戻る</button></div><div class="pane"><div class="left tree"><svg viewBox="0 0 700 400" preserveAspectRatio="none">' + lines.join('') + '</svg>' +
-      mine.map(t => { const s = shown(t), o = m.skills[t.id]; return '<button data-a="' + t.id + '" class="node ' + (o ? 'got' : !s ? 'far' : !R.skillBlock(m, t.id) ? 'can' : 'no') + (t === sel ? ' sel' : '') + '" style="left:' + (t.x + 0.5) / 7 * 100 + '%;top:' + (t.y + 0.5) / 4 * 100 + '%">' + (s ? A.html(t.icon, 28) + '<small>' + (o ? '済' : met(t) ? t.cost : '鍵') + '</small>' : '?') + '</button>'; }).join('') + '</div><div class="info"><div class="head">' + A.html(sel.icon, 32) + '<b>' + sel.name + '</b></div><p>' + sel.text + '</p>' +
+      mine.map(t => { const s = shown(t), o = m.skills[t.id]; return '<button data-a="' + t.id + '" class="node ' + (o ? 'got' : !s ? 'far' : !R.skillBlock(m, t.id) ? 'can' : 'no') + (t === sel ? ' sel' : '') + '" style="left:' + (t.x + 0.5) / 7 * 100 + '%;top:' + (t.y + 0.5) / 4 * 100 + '%">' + (s ? A.html(t.icon, 28) + '<small>' + (o ? '済' : met(t) ? t.cost : KEY) + '</small>' : '?') + '</button>'; }).join('') + '</div><div class="info"><div class="head">' + A.html(sel.icon, 32) + '<b>' + sel.name + '</b></div><p>' + sel.text + '</p>' +
       (sel.need ? '<p class="' + (met(sel) ? 'up' : 'down') + '">条件: ' + DATA.stages[sel.need[0]].name + 'の' + DATA.modes[sel.need[1]].name + 'クリア' + (met(sel) ? '(達成)' : '') + '</p>' : '') + '<p class="foot">' + (own ? '解放済み。次の出撃から効きます。' : '全体の解放 ' + Object.keys(m.skills).length + '/' + T.length) + '</p>' +
       (own ? '' : '<button class="buy' + (why ? ' dim' : '') + '" data-a="buy">解放する ' + gem(sel.cost) + '</button>') + '</div></div>', acts, keep);
   };
