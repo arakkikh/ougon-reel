@@ -110,14 +110,14 @@ G.FieldView = {
     else if (e.k === 'shield') F.fx.push({ k: 'ring', x: e.x, y: e.y, r: e.all ? 26 : 9, t: 0, life: 0.4, col: '#7fc4ff' });
     else if (e.k === 'thrust') F.fx.push(e.pass ? { k: 'lance', x: e.x, y: e.y, tx: e.tx, ty: e.ty, t: 0, life: 0.38 } : { k: 'thrust', x: e.x, y: e.y, tx: e.tx, ty: e.ty, t: 0, life: 0.2 });
     else if (e.k === 'revive' || e.k === 'call') F.fx.push({ k: 'ring', x: e.x, y: e.y, r: 20, t: 0, life: 0.5, col: e.k === 'call' ? '#93c04e' : '#ffd84a' });
-    else if (e.k === 'die') { A.play('die'); F.fx.push({ k: 'gone', x: e.x, y: e.y, key: e.key, side: e.side, t: 0, life: 0.55 }); if (e.size > 14) { F.shake = 1; A.play('fire'); for (const r of [14, 26, 40]) F.fx.push({ k: 'ring', x: e.x, y: e.y, r, t: 0, life: 0.6, col: r === 26 ? '#ffffff' : '#ffd84a' }); }
+    else if (e.k === 'die') { A.play('die'); F.fx.push({ k: 'gone', x: e.x, y: e.y, key: e.key, side: e.side, t: 0, life: G.Motion.sheets[e.key + 'out'] ? 1.2 : 0.55 }); if (e.size > 14) { F.shake = 1; A.play('fire'); for (const r of [14, 26, 40]) F.fx.push({ k: 'ring', x: e.x, y: e.y, r, t: 0, life: 0.6, col: r === 26 ? '#ffffff' : '#ffd84a' }); }
       // 1.2秒以内に続けて倒すと連続撃破
       if (e.side === 'e') { const t = F.battle ? F.battle.t : 0; F.combo = t - (F.comboAt || -9) < 1.2 && t >= F.comboAt ? F.combo + 1 : 1; F.comboAt = t; if (F.combo >= 3) F.comboShow = { n: F.combo, t: 1 }; } for (let i = 0; i < 8; i++) { const a = i * 0.785; F.fx.push({ k: 'puff', x: e.x, y: e.y, vx: Math.cos(a) * 15, vy: Math.sin(a) * 15, t: 0, life: 0.4, col: i % 2 ? '#f6efdf' : '#a99bb8' }); } }
     else if (e.k === 'pass') { A.play('pass'); F.shake = 1; F.fx.push({ k: 'num', x: e.x, y: 116, n: '突破された', t: 0, life: 1, col: '#ff7d93', big: true }); }
   },
   update(dt) {
     const F = G.FieldView; F.clock += dt; F.shake = Math.max(0, F.shake - dt * 2.5);
-    if (F.battle) G.Shots.update(dt); if (G.calm) F.shake = 0;
+    if (F.battle) { G.Shots.update(dt); G.Motion.update(dt); } if (G.calm) F.shake = 0;
     F.fx = F.fx.filter(f => (f.t += dt) < f.life);
     if (F.comboShow && (F.comboShow.t -= dt) <= 0) F.comboShow = null;
     for (const k in F.hurt) if ((F.hurt[k] -= dt) <= 0) delete F.hurt[k];
@@ -242,13 +242,13 @@ G.FieldView = {
     for (let i = 0; i < 9; i++) F.fx.push({ k: 'coin', x: p.x, y: p.y, vx: (Math.random() - 0.5) * 130, vy: -90 - Math.random() * 110, t: 0, life: 0.8 });
   },
   drawBattle(c, v, alpha) {
-    const F = G.FieldView, b = F.battle, bars = [], fo = b.list.find(o => o.id === F.focus); if (fo) F.rangeRing(c, v, v.X(fo.y), v.Y(fo.x), fo.range); F.drawFx(c, v, true);
+    const F = G.FieldView, b = F.battle, bars = [], fo = b.list.find(o => o.id === F.focus); if (fo) F.rangeRing(c, v, v.X(fo.y), v.Y(fo.x), fo.range); G.Motion.warn(c, v, b); F.drawFx(c, v, true);
     for (const o of G.Shots.shown(b).slice().sort((p, q) => p.x - q.x)) {
-      const l = F.lunge[o.id], seen = o.py !== undefined, wy = (seen ? o.py + (o.y - o.py) * alpha : o.y) + (l ? l.dy : 0), wx = seen ? o.px + (o.x - o.px) * alpha : o.x;
-      const x = v.X(wy), y = v.Y(wx) + v.s * 4, move = seen && Math.abs(o.y - o.py) + Math.abs(o.x - o.px) > 0.05;
+      const po = G.Motion.pose(o, b), l = po ? null : F.lunge[o.id], seen = o.py !== undefined, wy = (seen ? o.py + (o.y - o.py) * alpha : o.y) + (l ? l.dy : 0), wx = seen ? o.px + (o.x - o.px) * alpha : o.x;
+      const x = v.X(wy) + G.Motion.shiver(po) * v.d, y = v.Y(wx) + v.s * 4, move = seen && Math.abs(o.y - o.py) + Math.abs(o.x - o.px) > 0.05;
       const f = l ? 2 : Math.floor(F.clock * (move ? 7 : 2) + o.id * 0.5) % 2, n = G.Figures.size(o.key);
       if (o.shield > 0) { c.fillStyle = 'rgba(127,196,255,.75)'; const w = 13 * v.d; c.fillRect(x - w, y - v.d * 2, w * 2, v.d * 4); }
-      const D = o.tiny > 0 ? v.d * 0.62 : v.d, ready = G.Shots.ready(o, b); G.Shots.under(c, o, x, y, ready); const top = G.Art.stand(c, o.key, x, y, D, f, o.side, F.hurt[o.id] > 0.2); G.Shots.at[o.id] = { x, y, top, q: G.Art.images[o.key] ? G.Art.big(D) : D }; G.Shots.over(c, o, ready); if (l && l.cut) F.slash(c, x, y, D, l, o.side); if (o.wake) F.aura(c, o.wake, x, y, v.d); if (G.Shots.feels(o, 'venom') || G.Shots.feels(o, 'dot')) F.bubbles(c, o, x, y, v.d); if (o.slow > 0) { c.fillStyle = '#8fd8ff'; for (let i = -1; i < 2; i++) c.fillRect(Math.round(x + i * 6 * v.d), Math.round(y - v.d), 3 * v.d, v.d * 2); } bars.push([o, x, G.Art.images[o.key] ? Math.max(8, top - 7) : y - n * D * 0.98 - 3, n * v.d, y]);
+      const D = o.tiny > 0 ? v.d * 0.62 : v.d, ready = G.Shots.ready(o, b); G.Shots.under(c, o, x, y, ready); const top = G.Art.stand(c, o.key, x, y, D, f, o.side, F.hurt[o.id] > 0.2, po); G.Shots.at[o.id] = { x, y, top, q: G.Art.images[o.key] ? G.Art.big(D) : D }; if (!po) G.Shots.over(c, o, ready); if (l && l.cut) F.slash(c, x, y, D, l, o.side); if (o.wake) F.aura(c, o.wake, x, y, v.d); if (G.Shots.feels(o, 'venom') || G.Shots.feels(o, 'dot')) F.bubbles(c, o, x, y, v.d); if (o.slow > 0) { c.fillStyle = '#8fd8ff'; for (let i = -1; i < 2; i++) c.fillRect(Math.round(x + i * 6 * v.d), Math.round(y - v.d), 3 * v.d, v.d * 2); } bars.push([o, x, G.Art.images[o.key] ? Math.max(8, top - 7) : y - n * D * 0.98 - 3, n * v.d, y]);
     }
     for (const [o, x, y, w0] of bars) { const w = Math.round(Math.min(90, w0 * 0.72)), X = Math.round(x - w / 2), Y = Math.max(4, Math.round(y)); c.fillStyle = '#1d1320'; c.fillRect(X - 2, Y - 2, w + 4, 7); c.fillStyle = '#5a4560'; c.fillRect(X, Y, w, 3); c.fillStyle = o.side === 'u' ? '#62d66b' : '#ff5a68'; c.fillRect(X, Y, Math.ceil(w * G.Shots.hp(o) / o.max), 3); }
     for (const [o, x, y, , foot] of bars) { if (o.side === 'e') F.drawStatus(c, o, x, Math.max(24, y), v); else if (o.uid) { const u = G.run.units.find(q => q.uid === o.uid); if (u && u.marks) F.drawMarks(c, u, x, foot - 1, u.marks.length > 3); } }
@@ -272,7 +272,7 @@ G.FieldView = {
       if (f.k === 'pop') { const q = f.t / f.life, k = Math.min(1, f.t * 7), size = (f.gold ? 30 : 25) * (1.5 - 0.5 * k); c.globalAlpha = q > 0.75 ? (1 - q) * 4 : 1; F.text(c, f.n, Math.max(90, Math.min(F.w - 90, f.sx)), Math.max(22, f.sy - q * 14), size, f.gold ? '#ffd84a' : '#ffffff'); c.globalAlpha = 1; continue; }
       const p = f.t / f.life, x = v.X(f.y), y = v.Y(f.x); c.globalAlpha = p > 0.7 ? (1 - p) / 0.3 : 1;
       if (G.Shots.drawFx(c, f, p)) { c.globalAlpha = 1; continue; }
-      if (f.k === 'gone') { if (Math.floor(f.t * 18) % 2 === 0) { c.globalAlpha = 1; G.Art.stand(c, f.key, x, y + v.s * 4, v.d, 0, f.side, f.t < 0.12); } }
+      if (f.k === 'gone') { if (G.Motion.sheets[f.key + 'out'] && G.Art.images[f.key]) { c.globalAlpha = 1; G.Art.stand(c, f.key, x, y + v.s * 4, v.d, 0, f.side, f.t < 0.08, { n: 'out', i: G.Motion.step5(p, G.Motion.OUT) }); } else if (Math.floor(f.t * 18) % 2 === 0) { c.globalAlpha = 1; G.Art.stand(c, f.key, x, y + v.s * 4, v.d, 0, f.side, f.t < 0.12); } }
       else if (f.k === 'num') F.text(c, f.n, Math.max(F.padL + 48, Math.min(F.w - 30, x)), Math.max(10, y - p * 14 - (f.lane || 0) * 15), f.big ? 20 : f.mid ? 17 : 14, f.col);
       else if (f.k === 'ring') { const R = f.r * v.s * (0.4 + 0.6 * p); for (let i = 0; i < 16; i++) sq(x + Math.cos(i * 0.3927) * R, y + Math.sin(i * 0.3927) * R * 0.8, 3, f.col); }
       else if (f.k === 'thrust') { const X2 = v.X(f.ty), Y2 = v.Y(f.tx); for (let i = 0; i <= 10; i++) sq(x + (X2 - x) * i / 10, y + (Y2 - y) * i / 10, p < 0.5 ? 3 : 2, f.col || '#fff0b8'); }

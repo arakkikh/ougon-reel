@@ -9,8 +9,8 @@ self.addEventListener('install', e => e.waitUntil((async () => {
   const files = [...html.matchAll(/(?:src|href)="([^"#:]+)"/g)].map(m => m[1]);
   const css = await (await fetch(files.find(f => f.includes('style.css')), { cache: 'reload' })).text();
   for (const m of css.matchAll(/url\(\.\.\/([^)]+)\)/g)) files.push(m[1]);
-  // 仲間などの画像は data/art.js に書いてある
-  const art = files.find(f => f.includes('data/art.js')); if (art) for (const m of (await (await fetch(art, { cache: 'reload' })).text()).matchAll(/'(images\/[^']+\.png)'/g)) files.push(m[1] + '?v=' + V);
+  // 仲間などの画像は data/art.js と data/motion.js に書いてある
+  for (const art of files.filter(f => /data\/(art|motion)\.js/.test(f))) for (const m of (await (await fetch(art, { cache: 'reload' })).text()).matchAll(/'(images\/[^']+\.png)'/g)) files.push(m[1] + '?v=' + V);
   const c = await caches.open(NAME); await c.addAll([...new Set(files)].map(f => new Request(f, { cache: 'reload' }))); await c.put('./', page);
   await self.skipWaiting();
 })()));

@@ -2,7 +2,7 @@
 var G = globalThis.G || (globalThis.G = {});
 G.Title = {
   t: 0, pad: 0, SYMS: ['senshi', 'yumi', 'mahou', 'kihei', 'kettou', 'yari', 'wild'],
-  HEROES: [['longbow', -126, -8], ['archsage', -92, -8], ['bishop', -142, 3], ['kishi', -109, 4], ['shogun', -76, 3]],
+  HEROES: ['bishop', 'longbow', 'arcanist', 'kishi'],
   // 影にする魔物と、光る目の場所(絵の中のドット)
   FOES: [['voidking', 88, -10, [[29, 28], [34, 28]], 1], ['dragon', 127, -3, [[42, 21], [43, 21]]], ['imp', 74, 3, [[23, 34], [27, 34]]], ['slinger', 101, 4, [[21, 32], [25, 32]]]],
   view(w, h) { const k = G.dpr || 1, d = Math.max(1, Math.round(h / 146 * k)) / k; return { d, w: Math.ceil(w / d), h: Math.ceil(h / d) }; },
@@ -67,21 +67,18 @@ G.Title = {
   },
   // 題名。ドット文字を太らせ、金と赤の縁を重ねる。ときどき光が走る
   logo(o, w, h) {
-    const T = G.Title, N = 16, text = '黄金リールの王国', A = 17, W = text.length * A * 2 + 14, H = N * 2 + 16, k = G.dpr || 1, u = Math.max(1, Math.floor(Math.min(w * 0.7 / W, h * 0.26 / H) * k)) / k;
-    if (!T.word || T.wordFont !== T.fontReady) {
-      const a = document.createElement('canvas'); a.width = A * text.length; a.height = N + 4; const g = a.getContext('2d'); g.font = N + 'px DotJP'; g.textBaseline = 'alphabetic'; g.fillStyle = '#fff'; [...text].forEach((t, i) => g.fillText(t, i * A, 15)); const p = g.getImageData(0, 0, a.width, a.height).data, on = new Set();
-      for (let y = 0; y < a.height; y++) for (let x = 0; x < a.width; x++) if (p[(y * a.width + x) * 4 + 3] > 110) for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) on.add((x * 2 + i + 7) + ',' + (y * 2 + j + 5));
-      const grow = (R, dy) => { const s = new Set(); for (const q of on) { const [x, y] = q.split(',').map(Number); for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) if (i * i + j * j <= R * R + 1) s.add((x + i) + ',' + (y + j + (dy || 0))); } return s; }, layer = (s, f) => { const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); for (const q of s) { const [x, y] = q.split(',').map(Number); g.fillStyle = f(x, y); g.fillRect(x, y, 1, 1); } return c; };
-      const word = document.createElement('canvas'); word.width = W; word.height = H; const c = word.getContext('2d'); c.drawImage(layer(grow(4), () => '#1c1024'), 0, 0); c.drawImage(layer(grow(4, 2), () => '#1c1024'), 0, 0); c.drawImage(layer(grow(3), (x, y) => y < 12 ? '#fff0a0' : y < 26 ? '#f2b632' : '#a8641a'), 0, 0); c.drawImage(layer(grow(1), () => '#6a1430'), 0, 0); c.drawImage(layer(on, (x, y) => y < 12 ? '#fffbe0' : y < 20 ? '#ffe27a' : y < 28 ? '#ffc53c' : '#f09a2a'), 0, 0); T.word = word; T.face = layer(on, () => '#ffffff'); T.wordFont = T.fontReady;
-    }
-    const x = Math.round((w - W * u) / 2 * k) / k, y = 6; o.drawImage(T.word, x, y, W * u, H * u); const cr = G.Art.images.crown; if (cr) for (const s of [-1, 1]) o.drawImage(cr, w / 2 + s * (W * u / 2 + 26) - 10 * u, y + 7 * u, 20 * u, 20 * u);
+    const T = G.Title, Q = T.word || (T.word = G.Logo.make()), W = Q.W, H = Q.H, k = G.dpr || 1, u = Math.max(1, Math.floor(Math.min(w * 0.7 / W, h * 0.26 / H) * k)) / k;
+    const x = Math.round((w - W * u) / 2 * k) / k, y = 6; o.drawImage(Q.word, x, y, W * u, H * u); const cr = G.Art.images.crown; if (cr) for (const s of [-1, 1]) o.drawImage(cr, w / 2 + s * (W * u / 2 + 26) - 10 * u, y + 7 * u, 20 * u, 20 * u);
     // 走る光
-    const p = (T.t % 5) / 0.9; if (p < 1) { T.glint = T.glint || document.createElement('canvas'); const q = T.glint; q.width = W; q.height = H; const g = q.getContext('2d'); for (let j = 0; j < H; j++) { g.fillStyle = '#fff'; g.fillRect(Math.round(p * (W + 50) - 30 - j * 0.6), j, 12, 1); g.fillRect(Math.round(p * (W + 50) - 12 - j * 0.6), j, 3, 1); } g.globalCompositeOperation = 'destination-in'; g.drawImage(T.face, 0, 0); o.drawImage(q, x, y, W * u, H * u); }
+    const p = (T.t % 5) / 0.9; if (p < 1) { T.glint = T.glint || document.createElement('canvas'); const q = T.glint; q.width = W; q.height = H; const g = q.getContext('2d'); for (let j = 0; j < H; j++) { g.fillStyle = '#fff'; g.fillRect(Math.round(p * (W + 50) - 30 - j * 0.6), j, 12, 1); g.fillRect(Math.round(p * (W + 50) - 12 - j * 0.6), j, 3, 1); } g.globalCompositeOperation = 'destination-in'; g.drawImage(Q.face, 0, 0); o.drawImage(q, x, y, W * u, H * u); }
   },
   cast(c, v) {
     // 横幅がせまい画面では、中央へ寄せて切れないようにする
     const T = G.Title, fit = Math.min(1, (v.w / 2 - T.pad / v.d - 74) / 80), near = q => Math.round(Math.sign(q) * (62 + (Math.abs(q) - 62) * fit)), cx = Math.round(v.w / 2), y0 = Math.round(v.h * 0.72) + 13, sh = (x, y, n) => { T.px(c, x - n, y - 1, n * 2, 3, 'rgba(20,8,24,.45)'); T.px(c, x - n + 2, y - 2, n * 2 - 4, 5, 'rgba(20,8,24,.45)'); };
-    [...T.HEROES].sort((a, b) => a[2] - b[2]).forEach(([id, dx, dy], i) => { const im = G.Art.images[id], x = cx + near(dx), y = y0 + dy, up = Math.round(1 + Math.sin(T.t * 2 + i * 1.3)); sh(x, y, 9); if (im) c.drawImage(im, x - im.width / 2, y - im.height + 1 - up); else { const s = G.Art.sprite(id, 0); c.drawImage(s, x - s.width / 2, y - s.height + 1 - up); } });
+    // 味方は、絵の幅をはかって重ならないように並べる。入りきらない小さな画面では3体にする
+    const box = id => { const o = G.Art.info[id]; return o && G.Art.images[id] ? [o.l, o.r] : [8, 40]; }, L = 1 + T.pad * 0.3 / v.d, R = cx - 64; let ids = T.HEROES, gap; const room = () => (R - L - ids.reduce((a, id) => a + box(id)[1] - box(id)[0], 0)) / (ids.length - 1);
+    if ((gap = room()) < -3) { ids = ids.filter(id => id !== 'arcanist'); gap = room(); } let at = L;
+    ids.forEach((id, i) => { const im = G.Art.pic(id), [l, r] = box(id), y = y0 + (i % 2 ? -5 : 3), up = Math.round(1 + Math.sin(T.t * 2 + i * 1.3)); sh(Math.round(at + (r - l) / 2), y, 9); c.drawImage(im, Math.round(at) - (im.width === 48 ? l : 0), y - im.height + 1 - up); at += r - l + gap; });
     T.FOES.forEach(([id, dx, dy, eyes, far], i) => {
       const s = T.shade(id, far), x = cx + near(dx), y = y0 + dy, up = Math.round(1 + Math.sin(T.t * 1.6 + i * 1.9)), n = s.width, X = Math.round(x - n / 2), Y = y - n + 1 - up; c.drawImage(s, X, Y);
       if ((T.t * 0.9 + i * 0.7) % 4 > 0.18) for (const [a, b] of eyes) { T.px(c, X + n - 1 - a, Y + b, 1, 2, '#ff4a3c'); T.px(c, X + n - 1 - a, Y + b, 1, 1, '#ffd0a0'); }

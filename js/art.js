@@ -40,12 +40,19 @@ G.Art = {
     c.drawImage(s, Math.round((x - w / 2) * k) / k, Math.round((y - w / 2) * k) / k, w, w);
   },
   // 足元(x,y)に立たせる。d は1ドットの大きさ。頭の上の位置を返す
-  stand(c, key, x, y, d, f, side, white) {
+  // pose=攻撃の動きの1コマ(js/motion.js)。足の位置は、いつもの絵と同じ
+  stand(c, key, x, y, d, f, side, white, pose) {
     const A = G.Art, k = G.dpr || 1, R = q => Math.round(q * k) / k, o = A.info[key], flip = side === 'e'; c.imageSmoothingEnabled = false; c.fillStyle = 'rgba(12,10,20,.38)';
     if (A.images[key]) {
       const q = A.big(d), n = A.images[key].width, mid = (o.fl + o.fr) / 2 - n / 2, sx = x + (flip ? -mid : mid) * q, sw = Math.round((o.fr - o.fl) / 2 + 1) * q, up = f === 1 ? q : 0; // 待っているときは1ドットだけ上下する
       c.fillRect(R(sx - sw), R(y - q), sw * 2, q * 2); c.fillRect(R(sx - sw + q), R(y - q * 2), sw * 2 - q * 2, q * 4);
-      c.drawImage(A.pic(key, 0, flip, white), R(x - n * q / 2), R(y - (n - 1) * q - up), n * q, n * q); return y - (n - 1 - o.t) * q;
+      const s = pose && G.Motion.sheet(key, pose);
+      if (s) {
+        const m = DATA.motion[key], X = R(x - n * q / 2), Y = R(y - (n - 1) * q) - m.oy * q, put = im => c.drawImage(im, pose.i * m.w, 0, m.w, m.h, 0, Y, m.w * q, m.h * q);
+        c.save(); if (flip) { c.translate(X + n * q + m.ox * q, 0); c.scale(-1, 1); } else c.translate(X - m.ox * q, 0);
+        put(s); if (white) { c.globalAlpha *= 0.5; put(G.Motion.sheet(key, pose, true)); } c.restore(); // 白く光っても、構えの形が見えるようにする
+      }
+      else c.drawImage(A.pic(key, 0, flip, white), R(x - n * q / 2), R(y - (n - 1) * q - up), n * q, n * q); return y - (n - 1 - o.t) * q;
     }
     const n = G.Figures.size(key), w = n * d, sw = Math.round(n * 0.36) * d; c.fillRect(x - sw, y - d * 2, sw * 2, d * 2); c.fillRect(x - sw + d * 2, y - d * 3, sw * 2 - d * 4, d * 4);
     c.drawImage(A.pic(key, f, flip, white), R(x - w / 2), R(y - w), w, w);

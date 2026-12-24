@@ -157,7 +157,7 @@
       const left = b.queue.length + b.list.filter(o => o.side === 'e').length;
       if (left !== F.left) { F.left = left; $('fore').querySelector('.more').textContent = '残り ' + left; }
       if (b.result) { ending = 0.7; acc = 0; }
-    } else if (ending > 0 && (ending -= dt) <= 0) result();
+    } else if (ending > 0 && (ending -= dt) <= 0) { if (F.fx.some(f => f.k === 'gone' && f.life > 1)) ending = 0.05; else result(); } // ボスの倒れる動きは最後まで見せる
   }
   // 実績と記録を数える。エンドレスが終わったら点数を残す
   function settle(m, res) {
@@ -260,9 +260,8 @@
   document.addEventListener('gesturestart', e => e.preventDefault());
   document.addEventListener('touchmove', e => { if (!e.target.closest('#card')) e.preventDefault(); }, { passive: false });
 
-  G.Art.load(); S.init($('slot')); F.init($('field')); layout(); addEventListener('resize', layout); addEventListener('orientationchange', () => setTimeout(layout, 300));
-  if (document.fonts) document.fonts.load('14px DotJP', '王国'); // 戦場の文字にも使うので先に読む。題名は、文字が届いてから描き直す
-  if (document.fonts) document.fonts.load('16px DotJP', '黄金リールの王国').then(() => { G.Title.fontReady = true; }).catch(() => {});
+  G.Art.load(); G.Motion.load(); S.init($('slot')); F.init($('field')); layout(); addEventListener('resize', layout); addEventListener('orientationchange', () => setTimeout(layout, 300));
+  if (document.fonts) document.fonts.load('14px DotJP', '王国'); // 戦場の文字にも使うので先に読む
   title(); requestAnimationFrame(frame);
   // 一度開けば、電波がなくても遊べるようにする。番号は index.html の ?v= と同じ
   if ('serviceWorker' in navigator && location.protocol !== 'file:') { const v = (document.querySelector('script[src*="main.js"]').src.split('v=')[1] || '0'); navigator.serviceWorker.register('sw.js?v=' + v).catch(() => {}); }

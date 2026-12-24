@@ -10,7 +10,7 @@
 #title .row { position:absolute; left:calc(var(--l) + 10px); right:calc(var(--r) + 10px); bottom:calc(var(--b) + 8px); display:flex; gap:6px; } #title .row button { flex:1 1 auto; min-width:0; height:48px; display:flex; align-items:center; justify-content:center; gap:4px; font-size:13px; padding:0 2px 4px; white-space:nowrap; }
 #title .own { position:absolute; right:calc(var(--r) + 12px); top:10px; font-size:14px; color:#ffe27a; text-align:right; text-shadow:1px 0 #1c1024,-1px 0 #1c1024,0 1px #1c1024,0 -1px #1c1024; line-height:1.6; }
 /* カメラ部分をよけると王冠に重なるので、記録を下げる */
-#root.notch #title .own { top:54px; }
+#root.notch #title .own,#root.slim #title .own { top:54px; }
 #root.slim #title .row { gap:4px; } #root.slim #title .row button { font-size:12px; gap:2px; letter-spacing:-.7px; } #root.slim .stg button { font-size:12px; letter-spacing:-.8px; } #root.slim .stg button .keyed { margin-left:2px; }
 
 /* ---- 共通の枠・見出し・ボタン ---- */

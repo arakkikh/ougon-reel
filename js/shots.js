@@ -20,7 +20,7 @@ var G = globalThis.G || (globalThis.G = {});
 
   const M = G.Shots = {
     list: [], pend: {}, linger: new Map(), gone: new Set(), seen: new Map(), at: {}, casting: {}, felt: {}, MAX: 70,
-    reset() { M.list = []; M.pend = {}; M.linger = new Map(); M.gone = new Set(); M.seen = new Map(); M.at = {}; M.casting = {}; M.felt = {}; },
+    reset() { M.list = []; M.pend = {}; M.linger = new Map(); M.gone = new Set(); M.seen = new Map(); M.at = {}; M.casting = {}; M.felt = {}; G.Motion.reset(); },
     // 遠くから攻撃する者の弾の種類。近くで戦う者は null
     style(o) {
       if (!o) return null;
@@ -49,7 +49,7 @@ var G = globalThis.G || (globalThis.G = {});
     },
     // 1回の行動で起きたことをまとめて、弾に乗せる
     group(A, list) {
-      const st = M.style(A), heal = list.some(e => e.k === 'cast'); let cur = null, blast = null;
+      G.Motion.hit(A, list); const st = M.style(A), heal = list.some(e => e.k === 'cast'); let cur = null, blast = null;
       if (st || heal) { M.casting[A.id] = 0.28; F().lunge[A.id] = { t: 0.16, dy: 0 }; }
       for (const e of list) {
         if (heal && e.k === 'heal') { const s = M.add(A, { st: { kind: 'orb', c: A.side === 'e' ? C.fire : C.heal, arc: 0.3, fast: 120, r: 2 }, to: e.to, heal: 1 }); M.attach(s, e); continue; }
